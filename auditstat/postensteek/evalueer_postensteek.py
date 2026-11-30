@@ -432,6 +432,19 @@ def plot_evalueer_postensteek(
 
     # Voetregels.
     voet: list[tuple[str, str]] = []
+    donker = {
+        "onder_pmax": "tot en met de maximale fout",
+        "boven_pmin": "vanaf de minimale fout",
+        "tussen_pmin_pmax": "tussen de minimale en de maximale fout",
+        "band": "in de band",
+        "boven_norm": "boven de norm",
+    }.get(geklemd_deel)
+    if donker:
+        voet.append((
+            f"Gebied onder de kromme: donkerblauw = {donker}; "
+            "lichtblauw = de rest.",
+            "black",
+        ))
     if lijnen:
         voet.append((
             "Verticale lijn:"
