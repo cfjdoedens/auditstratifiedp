@@ -22,6 +22,7 @@ import math
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.patches import Patch
 from scipy.stats import binom, hypergeom, poisson
 from scipy.stats import norm as normaal_verdeling
 
@@ -397,6 +398,24 @@ def plot_evalueer_postensteek(
     for waarde, _, kleur in lijnen:
         ax.axvline(waarde * 100, color=kleur, linewidth=1.5)
 
+    donker = {
+        "onder_pmax": "tot en met de maximale fout",
+        "boven_pmin": "vanaf de minimale fout",
+        "tussen_pmin_pmax": "tussen de minimale en de maximale fout",
+        "band": "binnen de band",
+        "boven_norm": "boven de norm",
+    }.get(geklemd_deel)
+    if donker:
+        ax.legend(
+            handles=[
+                Patch(facecolor=_KLEUR_BINNEN, label=f"fout% {donker}"),
+                Patch(facecolor=_KLEUR_BUITEN, label="overig gebied onder de kromme"),
+            ],
+            loc="best",
+            fontsize=9,
+            frameon=True,
+        )
+
     ax.set_xlabel("fout%")
     ax.set_ylabel("kansdichtheid" if toon_kans == "dichtheid" else "kans")
     ax.spines[["top", "right"]].set_visible(False)
@@ -432,19 +451,6 @@ def plot_evalueer_postensteek(
 
     # Voetregels.
     voet: list[tuple[str, str]] = []
-    donker = {
-        "onder_pmax": "tot en met de maximale fout",
-        "boven_pmin": "vanaf de minimale fout",
-        "tussen_pmin_pmax": "tussen de minimale en de maximale fout",
-        "band": "in de band",
-        "boven_norm": "boven de norm",
-    }.get(geklemd_deel)
-    if donker:
-        voet.append((
-            f"Gebied onder de kromme: donkerblauw = {donker}; "
-            "lichtblauw = de rest.",
-            "black",
-        ))
     if lijnen:
         voet.append((
             "Verticale lijn:"
