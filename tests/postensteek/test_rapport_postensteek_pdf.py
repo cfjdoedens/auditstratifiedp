@@ -8,7 +8,9 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 
-from auditstat.postensteek.evalueer_postensteek import evalueer_postensteek  # noqa: E402
+from auditstat.postensteek.evalueer_postensteek import (
+    evalueer_postensteek,  # noqa: E402
+)
 from auditstat.postensteek.rapport_postensteek_pdf import (  # noqa: E402
     maak_postensteek_rapport_pdf,
 )
