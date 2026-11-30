@@ -24,6 +24,7 @@ auditstat/
     plan_geldsteek_gestratificeerd.py      # Heuvelklimalgoritme voor steekproefplanning
     plot_kanskromme.py      # Visualisatie
     rapport_plan_pdf.py     # PDF-rapport van een planning (reportlab): maak_plan_rapport_pdf
+    rapport_projectie_pdf.py  # PDF-rapport van een geprojecteerde eindevaluatie: maak_projectie_rapport_pdf
     projecteer_geldsteek_gestratificeerd.py  # Projectie van een onafgeronde steekproef (scenario's, binair zoeken naar max extra k)
     utils.py                # HARo-helpers: haro_nog_nodige_zekerheid, drawsneeded, foutloze_posten_equivalent
     valideer_granulariteit.py
@@ -54,6 +55,7 @@ tests/
     test_hypothesis_properties.py
     test_projecteer.py
     test_rapport_plan_pdf.py
+    test_rapport_projectie_pdf.py
   postensteek/             # Spiegelt auditstat/postensteek/
     __init__.py
     test_evalueer_postensteek.py
@@ -657,3 +659,7 @@ App: `_is_lokaal`, `_toon_lokaal_inlezen(sleutel, verwerk, meld_fout)` en `_toon
 `auditstat/geldsteek_gestratificeerd/rapport_plan_pdf.py` (tests: `tests/geldsteek_gestratificeerd/test_rapport_plan_pdf.py`, 5) bevat `maak_plan_rapport_pdf(strata, instellingen, status=None, tijdstip=None) -> bytes`. Opmaak en helpers (`_tabel`, `_stijlen`, `_figuur_als_afbeelding`, `_auditstat_versie`) komen uit `auditstat/sso/rapport_pdf.py` (privé-importen over pakketgrenzen heen; bij een refactor van die helpers moet deze module mee). Invoer: het planningsresultaat (`plan_strata` uit de app, met `n_basis`, `n_laag`, `k_laag`) en `instellingen` (`materialiteit` als fractie, `zekerheid`, `model`, `granulariteit`). De functie evalueert het eindplan zelf met `evalueer_geldsteek_gestratificeerd` ("FFT samen", `k_laag` = n x verwachte foutfractie) voor het resultaat en de kanskromme. Inhoud: instellingen, resultaat (n, kosten, maximale fout tegenover het doel, doel bereikt ja/nee), invoer laag- en hoogstratum, n basis/extra/totaal per stratum, kanskromme. Niet geexporteerd in `__init__.py` (reportlab is optioneel).
 
 **App:** `_bewaar_plan_rapport()` maakt een momentopname (`st.session_state.plan_rapport`) bij het einde of afbreken van de planning en wist die bij een nieuwe berekening; onder de planningstabel verschijnen "PDF-rapport maken" (`plan_rapport_maken`) en "PDF-rapport downloaden" (+ lokaal opslaan). De import staat in de importlus met dezelfde reportlab-afvang als `maak_sso_rapport_pdf`. Met `AppTest` gecontroleerd (planning met klimoptimalisatie, rapport, tekst in de PDF), niet in de pytest-suite; de PDF is visueel bekeken (pagina 1 en 2). Bij een afgebroken planning toont het rapport het tussentijdse plan met de statusregel.
+
+## PDF-rapport van de projectie (2026-11-30)
+
+`auditstat/geldsteek_gestratificeerd/rapport_projectie_pdf.py` (tests: `tests/geldsteek_gestratificeerd/test_rapport_projectie_pdf.py`, 3) bevat `maak_projectie_rapport_pdf(res, invoer, tijdstip=None) -> bytes`: `res` is het resultaat van `projecteer_geldsteek_gestratificeerd`, `invoer` de schoongemaakte invoertabel (kolommen naam, waarde_laag, n_laag, n_tot_nu, k_tot_nu, ihr, ibr, car, materialiteit als fractie, waarde_hoog, fout_hoog). Inhoud: waarschuwing dat het een projectie is, instellingen, invoer, uitkomst per scenario, tabel per stratum met marge, en de kanskromme van alle drie de scenario's. Helpers uit `auditstat/sso/rapport_pdf.py` (privé-importen). App: `_bereken_projectie` bewaart een momentopname (`proj_rapport_invoer`) en wist `proj_rapport_pdf`; `_toon_proj_rapport` toont onder de kanskromme de knoppen (`proj_rapport_maken`, `proj_rapport_download`, `lok_dl_proj_pdf`). Met `AppTest` gecontroleerd en de PDF visueel bekeken (pagina 1 en 2); de tabel- en tekstlabels staan dubbel (app en rapport), dus bij wijziging in beide aanpassen.

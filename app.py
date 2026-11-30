@@ -159,6 +159,14 @@ with _import_slot():
                 if (_fout.name or "").split(".")[0] != "reportlab":
                     raise
                 maak_plan_rapport_pdf = None
+            try:
+                from auditstat.geldsteek_gestratificeerd.rapport_projectie_pdf import (  # pyrefly: ignore[missing-import]
+                    maak_projectie_rapport_pdf,
+                )
+            except ImportError as _fout:
+                if (_fout.name or "").split(".")[0] != "reportlab":
+                    raise
+                maak_projectie_rapport_pdf = None
             break
         except ImportError as _fout:
             if _poging == 2:
@@ -303,6 +311,8 @@ for key, standaard in {
     "proj_df_saved": LEGE_PROJ_DF.copy(),
     "proj_subtab_index": 0,
     "proj_res": None,
+    "proj_rapport_invoer": None,
+    "proj_rapport_pdf": None,
     "proj_error": None,
     "proj_tabel_key": 0,
     "plan_error": None,
@@ -1979,6 +1989,8 @@ def _bereken_projectie(zekerheid, model, granulariteit, kwantiel, totaal_mat) ->
         st.session_state.proj_error = f"Fout bij de berekening: {e}"
         return
     st.session_state.proj_res = res
+    st.session_state.proj_rapport_invoer = schoon.copy()
+    st.session_state.proj_rapport_pdf = None
     st.session_state.proj_error = None
     st.session_state.proj_subtab_index = 1
 
@@ -2021,6 +2033,47 @@ def _toon_proj_resultaat(res: dict) -> None:
         _toon_kanskromme_eval(res["evaluaties"][scenario])
     except Exception as e:
         st.error(f"Fout bij het weergeven van de resultaten: {e}")
+    _toon_proj_rapport(res)
+
+
+def _toon_proj_rapport(res: dict) -> None:
+    """Knoppen voor het PDF-rapport van de projectie (momentopname van de invoer)."""
+    invoer = st.session_state.proj_rapport_invoer
+    if invoer is None:
+        return
+    st.markdown("#### PDF-rapport")
+    if maak_projectie_rapport_pdf is None:
+        st.caption(
+            "Voor een PDF-rapport is het pakket \u2018reportlab\u2019 "
+            "nodig (`pip install auditstat[pdf]`)."
+        )
+        return
+    if st.button("PDF-rapport maken", key="proj_rapport_maken"):
+        try:
+            with st.spinner("Rapport wordt opgebouwd\u2026"):
+                st.session_state.proj_rapport_pdf = maak_projectie_rapport_pdf(
+                    res, invoer
+                )
+        except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
+            st.session_state.proj_rapport_pdf = None
+            st.error(f"Het rapport kon niet worden gemaakt: {e}")
+    if st.session_state.proj_rapport_pdf is not None:
+        st.download_button(
+            "PDF-rapport downloaden",
+            data=st.session_state.proj_rapport_pdf,
+            file_name="projectie_rapport.pdf",
+            mime="application/pdf",
+            key="proj_rapport_download",
+            help=(
+                "Bevat de instellingen, de invoer, de scenario's, de marge per "
+                "stratum en de kanskromme van alle drie de scenario's."
+            ),
+        )
+        _toon_lokaal_opslaan(
+            "lok_dl_proj_pdf",
+            st.session_state.proj_rapport_pdf,
+            "projectie_rapport.pdf",
+        )
 
 
 def _toon_eval_projectie() -> None:
