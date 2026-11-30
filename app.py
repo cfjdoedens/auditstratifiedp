@@ -175,6 +175,14 @@ with _import_slot():
                 if (_fout.name or "").split(".")[0] != "reportlab":
                     raise
                 maak_evaluatie_rapport_pdf = None
+            try:
+                from auditstat.postensteek.rapport_postensteek_pdf import (  # pyrefly: ignore[missing-import]
+                    maak_postensteek_rapport_pdf,
+                )
+            except ImportError as _fout:
+                if (_fout.name or "").split(".")[0] != "reportlab":
+                    raise
+                maak_postensteek_rapport_pdf = None
             break
         except ImportError as _fout:
             if _poging == 2:
@@ -1858,6 +1866,51 @@ with tab_enkel:
                 )
                 st.pyplot(_fig_enkel)
                 plt.close(_fig_enkel)
+                if maak_postensteek_rapport_pdf is None:
+                    st.caption(
+                        "Voor een PDF-rapport is het pakket \u2018reportlab\u2019 "
+                        "nodig (`pip install auditstat[pdf]`)."
+                    )
+                else:
+                    # Het rapport wordt per run opgebouwd uit de actuele invoer;
+                    # pas bij een klik, omdat het tekenen enkele seconden kost.
+                    _rapport_sleutel = (
+                        enkel_n,
+                        enkel_k,
+                        enkel_verdeling_gebruikt,
+                        enkel_massa,
+                        enkel_zekerheid,
+                        enkel_norm,
+                    )
+                    if st.button("PDF-rapport maken", key="enkel_rapport_maken"):
+                        try:
+                            with st.spinner("Rapport wordt opgebouwd\u2026"):
+                                st.session_state.enkel_rapport_pdf = (
+                                    maak_postensteek_rapport_pdf(
+                                        enkel_res, overgestapt=enkel_overgestapt
+                                    )
+                                )
+                                st.session_state.enkel_rapport_sleutel = _rapport_sleutel
+                        except Exception as _fout:  # noqa: BLE001 - toon elke fout
+                            st.session_state.enkel_rapport_pdf = None
+                            st.error(f"Het rapport kon niet worden gemaakt: {_fout}")
+                    if (
+                        st.session_state.get("enkel_rapport_pdf") is not None
+                        and st.session_state.get("enkel_rapport_sleutel")
+                        == _rapport_sleutel
+                    ):
+                        st.download_button(
+                            "PDF-rapport downloaden",
+                            data=st.session_state.enkel_rapport_pdf,
+                            file_name="postensteek_rapport.pdf",
+                            mime="application/pdf",
+                            key="enkel_rapport_download",
+                        )
+                        _toon_lokaal_opslaan(
+                            "lok_dl_enkel_pdf",
+                            st.session_state.enkel_rapport_pdf,
+                            "postensteek_rapport.pdf",
+                        )
 
 # Configureer het tredje tabblad voor de evaluatie van getrokken gestratificeerde steekproeven.
 def _toon_kanskromme_eval(res: dict) -> None:
