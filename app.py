@@ -167,6 +167,14 @@ with _import_slot():
                 if (_fout.name or "").split(".")[0] != "reportlab":
                     raise
                 maak_projectie_rapport_pdf = None
+            try:
+                from auditstat.geldsteek_gestratificeerd.rapport_evaluatie_pdf import (  # pyrefly: ignore[missing-import]
+                    maak_evaluatie_rapport_pdf,
+                )
+            except ImportError as _fout:
+                if (_fout.name or "").split(".")[0] != "reportlab":
+                    raise
+                maak_evaluatie_rapport_pdf = None
             break
         except ImportError as _fout:
             if _poging == 2:
@@ -307,6 +315,8 @@ for key, standaard in {
     "eval_subtab_index": 0,
     "eval_res": None,
     "eval_error": None,
+    "eval_rapport_instellingen": None,
+    "eval_rapport_pdf": None,
     "eval_tabel_key": 0,
     "proj_df_saved": LEGE_PROJ_DF.copy(),
     "proj_subtab_index": 0,
@@ -2076,6 +2086,43 @@ def _toon_proj_rapport(res: dict) -> None:
         )
 
 
+def _toon_eval_rapport(res: dict) -> None:
+    """Knoppen voor het PDF-rapport van de evaluatie (momentopname van de instellingen)."""
+    instellingen = st.session_state.eval_rapport_instellingen
+    if instellingen is None:
+        return
+    st.markdown("#### PDF-rapport")
+    if maak_evaluatie_rapport_pdf is None:
+        st.caption(
+            "Voor een PDF-rapport is het pakket \u2018reportlab\u2019 "
+            "nodig (`pip install auditstat[pdf]`)."
+        )
+        return
+    if st.button("PDF-rapport maken", key="eval_rapport_maken"):
+        try:
+            with st.spinner("Rapport wordt opgebouwd\u2026"):
+                st.session_state.eval_rapport_pdf = maak_evaluatie_rapport_pdf(
+                    res, instellingen
+                )
+        except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
+            st.session_state.eval_rapport_pdf = None
+            st.error(f"Het rapport kon niet worden gemaakt: {e}")
+    if st.session_state.eval_rapport_pdf is not None:
+        st.download_button(
+            "PDF-rapport downloaden",
+            data=st.session_state.eval_rapport_pdf,
+            file_name="evaluatie_rapport.pdf",
+            mime="application/pdf",
+            key="eval_rapport_download",
+            help="Bevat de instellingen, de invoer, de uitkomsten en de kanskromme.",
+        )
+        _toon_lokaal_opslaan(
+            "lok_dl_eval_pdf",
+            st.session_state.eval_rapport_pdf,
+            "evaluatie_rapport.pdf",
+        )
+
+
 def _toon_eval_projectie() -> None:
     """Modus 'geprojecteerde eindevaluatie' van het evaluatietabblad."""
     col_inst, col_hoofd = st.columns([1, 3])
@@ -2381,6 +2428,7 @@ with tab_eval:
                         )
                     except Exception as e:
                         st.error(f"Fout bij het weergeven van de resultaten: {e}")
+                    _toon_eval_rapport(res)
                 else:
                     st.info(
                         "Vul de invoertabel in en klik op \u2018bereken evaluatie\u2019."
@@ -2496,6 +2544,12 @@ with tab_eval:
                             granulariteit=strat_gran,
                         )
                         st.session_state.eval_res = res
+                        st.session_state.eval_rapport_instellingen = {
+                            "zekerheid": strat_conf,
+                            "model": strat_model,
+                            "granulariteit": strat_gran,
+                        }
+                        st.session_state.eval_rapport_pdf = None
                         st.session_state.eval_error = None
 
                         # Schakel de actieve subtab-index over naar het resultatenvenster.
