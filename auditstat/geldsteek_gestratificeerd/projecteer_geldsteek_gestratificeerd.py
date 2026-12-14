@@ -95,7 +95,9 @@ def projecteer_geldsteek_gestratificeerd(
     Parameters
     ----------
     steekproeven : pd.DataFrame
-        Een rij per stratum. Verplicht: ``naam``, ``waarde_laag``, ``n_laag``
+        Een rij per stratum. Verplicht: ``naam``, ``waarde_laag`` (totale
+        geldswaarde van het laagstratum over de hele periode, dus niet alleen
+        het tot nu toe beoordeelde of geboekte deel), ``n_laag``
         (geplande totale omvang, geheel), ``n_tot_nu`` (aantal tot nu toe
         beoordeelde posten, geheel), ``k_tot_nu`` (gevonden fouten, mag
         niet-geheel zijn). Optioneel, zoals bij

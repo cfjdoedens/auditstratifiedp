@@ -2246,7 +2246,11 @@ def _toon_eval_projectie() -> None:
                     ),
                     "waarde_laag": st.column_config.TextColumn(
                         "waarde laag (\u20ac)",
-                        help="Totale geldswaarde van het laagstratum.",
+                        help=(
+                            "Totale geldswaarde van het laagstratum over de hele "
+                            "periode (bijvoorbeeld het hele jaar), dus niet alleen "
+                            "het deel dat tot nu toe is beoordeeld of geboekt."
+                        ),
                     ),
                     "n_laag": st.column_config.TextColumn(
                         "n_laag",
@@ -2255,8 +2259,9 @@ def _toon_eval_projectie() -> None:
                     "n_tot_nu": st.column_config.TextColumn(
                         "n_tot_nu",
                         help="Aantal posten dat tot nu toe is beoordeeld (geheel; niet "
-                        "meer dan n_laag). Tel alleen beoordeelde posten, niet "
-                        "alleen getrokken posten.",
+                        "meer dan n_laag). Tel alleen beoordeelde posten, want "
+                        "dat zijn de posten waaruit de k, de som van de "
+                        "foutfracties, wordt vastgesteld.",
                     ),
                     "k_tot_nu": st.column_config.TextColumn(
                         "k_tot_nu",
