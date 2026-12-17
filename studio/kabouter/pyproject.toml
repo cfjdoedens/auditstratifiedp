@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kabouter-qa"
+version = "0.1.0"
+description = "Kabouter: automatische kwaliteits- en consistentiebewaker voor auditstratifiedp (Mistral Studio workflow + agent)"
+requires-python = ">=3.12"
+dependencies = [
+    "mistralai>=1.1",
+    "mistralai-workflows",
+    "pydantic>=2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "numpy",
+    "pandas",
+    "scipy",
+    "matplotlib",
+    "hypothesis",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
