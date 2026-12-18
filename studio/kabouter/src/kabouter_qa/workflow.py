@@ -29,6 +29,11 @@ class QaOutput(BaseModel):
 
 @workflows.activity(start_to_close_timeout=__import__("datetime").timedelta(minutes=30))
 async def kabouter_review(invoer: QaInput) -> QaOutput:
+    import os
+
+    if "MISTRAL_API_KEY" not in os.environ and "MISTRAL_CLIENT_API_KEY" in os.environ:
+        os.environ["MISTRAL_API_KEY"] = os.environ["MISTRAL_CLIENT_API_KEY"]
+
     from kabouter_qa.agent import build_agent
 
     agent = build_agent()
