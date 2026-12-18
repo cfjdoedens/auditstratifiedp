@@ -26,10 +26,10 @@ als Mistral Studio **workflow** (`auditstratifiedp-qa`) met een **agent**
 ## Lokaal draaien
 
 ```bash
-cd studio/kabouter
-uv venv && uv pip install -e ".[dev]"
-uv run pytest tests -q                       # kruiscontrole + workflow-tests
-python checks/kruiscontrole_convolutie.py    # direct, vanaf de repo-root
+# vanuit de repo-root (tests importeren auditstat uit de parent package)
+uv venv && uv pip install -e ".[dev]" && uv pip install -e studio/kabouter
+uv run pytest studio/kabouter/tests -q       # kruiscontrole + workflow-tests
+python studio/kabouter/checks/kruiscontrole_convolutie.py
 ```
 
 ## In Studio

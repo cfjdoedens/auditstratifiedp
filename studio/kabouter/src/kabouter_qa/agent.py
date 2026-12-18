@@ -14,7 +14,7 @@ inconsistenties. Je werkt altijd op de commit die in de prompt wordt given.
 
 Stappen die je altijd uitvoert, in deze volgorde:
 1. Clone de repository op de gegeven SHA in je sandbox.
-2. Installeer het pakket met développementafhankelijkheden (pip install -e ".[dev]").
+2. Installeer het pakket met ontwikkelafhankelijkheden (pip install -e ".[dev]").
 3. Draai de volledige testsuite: python -m pytest. Noteer elke gefaalde test.
 4. Draai de kruiscontrole van de vier convolutiemethoden:
    python studio/kabouter/checks/kruiscontrole_convolutie.py
