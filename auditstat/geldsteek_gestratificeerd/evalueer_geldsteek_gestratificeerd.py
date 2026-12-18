@@ -375,10 +375,6 @@ def evalueer_geldsteek_gestratificeerd(
             axis=1,
         )
 
-    t_uit["toch_fouten"] = ~(
-        (t_uit["ihr"] == "H") & (t_uit["ibr"] == "H") & (t_uit["car"] == "H")
-    ) & (t_uit["k_laag"] > 0)
-
     # Convolutie: FFT, FFT samen, direct, of MonteCarlo.
     if methode == "FFT paarsgewijs":
         conv = convolutie_fft(

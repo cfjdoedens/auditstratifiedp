@@ -260,7 +260,7 @@ Staan al deze risicofactoren op hoog, dan leunt de
 accountant volledig op de steekproef en is er
 bijvoorbeeld 95% zekerheid nodig.
 Is het IBR laag (bijvoorbeeld door een sterke interne controle),
-dan mag de vereiste zekerheid uit de steekproef omlaag (bijv. naar 64%).
+dan mag de vereiste zekerheid uit de steekproef omlaag (bijv. naar 85%).
 
 Het HARo hanteert een tabel die de statistische interpretatie
 van de risicowaarden hoog, midden en laag voor IHR, IBR en
@@ -317,7 +317,7 @@ bij het combineren van verschillende steekproeven:
     Steekproef A (Hoog risico): Vereist 95% zekerheid. Er is
     geen steun op interne controles, dus er zijn 0 virtuele posten.
     Het benodigde bewijs moet 100% uit de getrokken posten komen.
-    Steekproef B (Laag risico): Vereist slechts 64% zekerheid.
+    Steekproef B (Laag risico): Vereist slechts 85% zekerheid.
     De sterke interne controle levert een flinke buffer aan virtuele
     foutloze posten op. Er hoeven fysiek veel minder posten getrokken te worden.
 
@@ -446,8 +446,12 @@ Daarna voeren we de volgende code uit in een Python-omgeving, bijvoorbeeld in ee
 
 ```{python}
 import time
+
 import pandas as pd
-from auditstat.geldsteek_gestratificeerd.plan_geldsteek_gestratificeerd import plan_geldsteek_gestratificeerd # type: ignore
+
+from auditstat.geldsteek_gestratificeerd.plan_geldsteek_gestratificeerd import (
+    plan_geldsteek_gestratificeerd,  # type: ignore
+)
 
 # Definieer de strata en de HARo-risico's
 data = pd.DataFrame({
@@ -481,7 +485,9 @@ print(f"Verwachte eindfout: {plan.attrs['geplande_max_fout_totaal']:.4f}\n")
 Na de uitvoering van de controle kun je de gevonden fouten evalueren.
 
 ```{python}
-from auditstat.geldsteek_gestratificeerd.evalueer_geldsteek_gestratificeerd import evalueer_geldsteek_gestratificeerd # type: ignore
+from auditstat.geldsteek_gestratificeerd.evalueer_geldsteek_gestratificeerd import (
+    evalueer_geldsteek_gestratificeerd,  # type: ignore
+)
 
 # Voeg de testresultaten toe aan je dataset
 data["n_laag"] = [60, 30]
@@ -500,8 +506,9 @@ print(f"In euro's: € {geld_nl}")
 ## 3. Plot
 
 ```{python}
-import matplotlib.pyplot as plt
-from auditstat.geldsteek_gestratificeerd.plot_kanskromme import plot_kanskromme # type: ignore
+from auditstat.geldsteek_gestratificeerd.plot_kanskromme import (
+    plot_kanskromme,  # type: ignore
+)
 
 fig = plot_kanskromme(resultaat)  # resultaat is gemaakt in het vorige codeblok.
 ```
@@ -511,7 +518,9 @@ fig = plot_kanskromme(resultaat)  # resultaat is gemaakt in het vorige codeblok.
 ## Benodigde zekerheid berekenen
 
 ```{python}
-from auditstat.geldsteek_gestratificeerd.utils import haro_nog_nodige_zekerheid # type: ignore
+from auditstat.geldsteek_gestratificeerd.utils import (
+    haro_nog_nodige_zekerheid,  # type: ignore
+)
 
 zekerheid = haro_nog_nodige_zekerheid(ihr="L", ibr="M", car="H")
 
@@ -523,7 +532,9 @@ print(zekerheid)
 ## Virtuele foutloze posten berekenen
 
 ```{python}
-from auditstat.geldsteek_gestratificeerd.utils import foutloze_posten_equivalent  # type: ignore
+from auditstat.geldsteek_gestratificeerd.utils import (
+    foutloze_posten_equivalent,  # type: ignore
+)
 
 virtuele_posten = foutloze_posten_equivalent(
     ihr="L", ibr="M", car="H", materialiteit=0.02
