@@ -65,6 +65,10 @@ with _import_slot():
             from auditstat.geldsteek_gestratificeerd.evalueer_geldsteek_gestratificeerd import (  # pyrefly: ignore[missing-import]
                 evalueer_geldsteek_gestratificeerd,
             )
+            from auditstat.geldsteek_gestratificeerd.invoer_csv import (  # pyrefly: ignore[missing-import]
+                lees_strata_invoer_csv,
+                maak_strata_invoer_csv,
+            )
             from auditstat.geldsteek_gestratificeerd.plan_geldsteek_gestratificeerd import (  # pyrefly: ignore[missing-import]
                 plan_geldsteek_gestratificeerd_basis,
                 vind_beste_strata_groep,
@@ -78,6 +82,11 @@ with _import_slot():
             from auditstat.geldsteek_gestratificeerd.utils import (  # pyrefly: ignore[missing-import]
                 foutloze_posten_equivalent,
                 haro_nog_nodige_zekerheid,
+            )
+            from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (  # pyrefly: ignore[missing-import]
+                genereer_voorbeeld_stapp,
+                maak_voorbeeld_zip,
+                standaard_aantallen,
             )
             from auditstat.lokaal_bestanden import (  # pyrefly: ignore[missing-import]
                 dialoog_beschikbaar,
@@ -326,6 +335,9 @@ for key, standaard in {
     "eval_rapport_instellingen": None,
     "eval_rapport_pdf": None,
     "eval_tabel_key": 0,
+    "eval_csv_upload_key": 0,
+    "stapp_voorbeeld": None,
+    "proj_csv_upload_key": 0,
     "proj_df_saved": LEGE_PROJ_DF.copy(),
     "proj_subtab_index": 0,
     "proj_res": None,
@@ -1624,6 +1636,112 @@ def _meld_csv_fout(tekst):
     )
 
 
+def _verwerk_strata_csv(modus, lokaal_bestand=None):
+    """Lees een geüploade invoer-CSV in als invoertabel van de evaluatie
+    (`modus` "evaluatie") of van de projectie ("projectie").
+
+    Draait als `on_change`-callback. Alles-of-niets: bij een ongeldig
+    bestand blijft de huidige tabel ongewijzigd. De uploader krijgt een
+    nieuwe sleutel, zodat hetzelfde bestand opnieuw kan worden geüpload.
+    """
+    p = "eval" if modus == "evaluatie" else "proj"
+    sleutel = f"{p}_csv_upload_{st.session_state[f'{p}_csv_upload_key']}"
+    bestand = lokaal_bestand or st.session_state.get(sleutel)
+    st.session_state[f"{p}_csv_upload_key"] += 1
+    if bestand is None:
+        return
+    try:
+        df = lees_strata_invoer_csv(bestand.getvalue(), modus)
+    except ValueError as fout:
+        st.session_state[f"{p}_csv_melding"] = (
+            "error",
+            f"CSV niet ingelezen; de huidige invoer is ongewijzigd.\n\n{fout}",
+        )
+        return
+
+    st.session_state[f"{p}_df_saved"] = df
+    st.session_state[f"{p}_tabel_key"] += 1
+    st.session_state[f"{p}_res"] = None
+    st.session_state[f"{p}_error"] = None
+    st.session_state[f"{p}_subtab_index"] = 0
+    if p == "eval":
+        st.session_state.eval_rapport_instellingen = None
+        st.session_state.eval_rapport_pdf = None
+    else:
+        st.session_state.proj_rapport_invoer = None
+        st.session_state.proj_rapport_pdf = None
+    st.session_state[f"{p}_csv_melding"] = (
+        "success",
+        f"CSV ingelezen: {len(df)} strata. Klik op \u2018bereken\u2019 om te rekenen.",
+    )
+
+
+def on_eval_csv_upload(lokaal_bestand=None):
+    _verwerk_strata_csv("evaluatie", lokaal_bestand)
+
+
+def on_proj_csv_upload(lokaal_bestand=None):
+    _verwerk_strata_csv("projectie", lokaal_bestand)
+
+
+def _meld_eval_csv_fout(tekst):
+    st.session_state.eval_csv_melding = (
+        "error",
+        f"CSV niet ingelezen; de huidige invoer is ongewijzigd.\n\n{tekst}",
+    )
+
+
+def _meld_proj_csv_fout(tekst):
+    st.session_state.proj_csv_melding = (
+        "error",
+        f"CSV niet ingelezen; de huidige invoer is ongewijzigd.\n\n{tekst}",
+    )
+
+
+def _toon_strata_csv(modus):
+    """Invoertabel als CSV: inlezen (upload of lokaal) en downloaden/opslaan."""
+    p = "eval" if modus == "evaluatie" else "proj"
+    verwerk = on_eval_csv_upload if p == "eval" else on_proj_csv_upload
+    meld = _meld_eval_csv_fout if p == "eval" else _meld_proj_csv_fout
+    verplicht = (
+        "naam, waarde_laag, n_laag, k_laag"
+        if p == "eval"
+        else "naam, waarde_laag, n_laag, n_tot_nu, k_tot_nu"
+    )
+    st.divider()
+    st.subheader("invoer als CSV")
+    csv_melding = st.session_state.pop(f"{p}_csv_melding", None)
+    if csv_melding is not None:
+        (st.success if csv_melding[0] == "success" else st.error)(csv_melding[1])
+    st.file_uploader(
+        "CSV met de invoertabel inlezen",
+        type=["csv"],
+        key=f"{p}_csv_upload_{st.session_state[f'{p}_csv_upload_key']}",
+        on_change=verwerk,
+        help=(
+            "Een regel per stratum, met een kop met de kolomnamen van de "
+            f"tabel. Verplicht: {verplicht}; de andere kolommen zijn optioneel "
+            "(standaardwaarden als ze ontbreken). Scheidingsteken ';', getallen "
+            "in Nederlandse notatie. Vervangt de huidige tabel; bij een fout "
+            "blijft de tabel ongewijzigd."
+        ),
+    )
+    _toon_lokaal_inlezen(f"lok_{p}_csv", verwerk, meld)
+    data = maak_strata_invoer_csv(st.session_state[f"{p}_df_saved"], modus).encode(
+        "utf-8-sig"
+    )
+    bestandsnaam = f"{modus}_invoer.csv"
+    st.download_button(
+        "Invoertabel downloaden (CSV)",
+        data=data,
+        file_name=bestandsnaam,
+        mime="text/csv",
+        key=f"{p}_csv_download",
+        help="Bevat de huidige tabel; rijen zonder naam worden overgeslagen.",
+    )
+    _toon_lokaal_opslaan(f"lok_dl_{p}_csv", data, bestandsnaam)
+
+
 def _meld_niveau3_fout(tekst):
     st.session_state.sso_niveau3_fout = tekst
 
@@ -2176,6 +2294,106 @@ def _toon_eval_rapport(res: dict) -> None:
         )
 
 
+def _toon_stapp_voorbeeld() -> None:
+    """Modus 'testvoorbeeld voor Stapp': massa, getrokken posten en rapport."""
+    st.subheader("testvoorbeeld voor Stapp")
+    st.caption(
+        "Maakt uit de actuele evaluatie een fictief voorbeeld voor Stapp: een "
+        "massabestand (id, bedrag), een bestand met de getrokken en "
+        "geevalueerde posten (id, bedrag, bedrag_fout) en een PDF-rapport van "
+        "deze app, samen in een zip. Niveau 1: gebaseerd op de invoertabel van "
+        "de laatste evaluatie. (Niveau 2, vanuit parameters, en niveau 3, "
+        "meerdere voorbeelden, volgen.)"
+    )
+    res = st.session_state.eval_res
+    instellingen = st.session_state.eval_rapport_instellingen
+    if res is None or instellingen is None:
+        st.info(
+            "Voer eerst een evaluatie uit in de modus \u2018evaluatie\u2019; "
+            "het voorbeeld wordt daarop gebaseerd."
+        )
+        return
+    invoer = res["steekproeven"]
+    voorstel = standaard_aantallen(invoer)
+    st.markdown("#### aantal posten in de massa")
+    st.caption(
+        "Het aantal posten waaruit wordt getrokken. De bedragen zijn fictief "
+        "(lognormaal, in hele centen) en tellen op tot de waarde van het "
+        "stratum. Het hoogstratum wordt volledig beoordeeld."
+    )
+    sleutel = f"stapp_aantallen_{abs(hash(tuple(voorstel['aantal_massa_laag'])))}_{tuple(invoer['naam'])}"
+    aantallen = st.data_editor(
+        voorstel,
+        key=sleutel,
+        hide_index=True,
+        use_container_width=True,
+        disabled=["naam"],
+        column_config={
+            "naam": "stratum",
+            "aantal_massa_laag": st.column_config.NumberColumn(
+                "posten in massa (laag)", min_value=1, step=1,
+                help="Moet minstens n_laag zijn.",
+            ),
+            "aantal_massa_hoog": st.column_config.NumberColumn(
+                "posten in massa (hoog)", min_value=0, step=1,
+                help="Posten in het hoogstratum; alle worden beoordeeld.",
+            ),
+        },
+    )
+    seed = st.number_input(
+        "seed", min_value=0, value=1, step=1, key="stapp_seed",
+        help="Dezelfde seed en invoer geven hetzelfde voorbeeld.",
+    )
+    if st.button("voorbeeld maken", key="stapp_maken"):
+        try:
+            with st.spinner("Voorbeeld wordt gemaakt\u2026"):
+                v = genereer_voorbeeld_stapp(
+                    invoer,
+                    aantallen=aantallen,
+                    instellingen=instellingen,
+                    seed=int(seed),
+                )
+                pdf = None
+                if maak_evaluatie_rapport_pdf is not None:
+                    pdf = maak_evaluatie_rapport_pdf(v["resultaat"], v["instellingen"])
+                st.session_state.stapp_voorbeeld = {
+                    "voorbeeld": v,
+                    "zip": maak_voorbeeld_zip(v, pdf),
+                    "pdf": pdf is not None,
+                    "max_fout_oorspronkelijk": float(res["max_fout_convolutie_geld"]),
+                }
+        except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
+            st.session_state.stapp_voorbeeld = None
+            st.error(f"Het voorbeeld kon niet worden gemaakt: {e}")
+    uit = st.session_state.stapp_voorbeeld
+    if uit is None:
+        return
+    v = uit["voorbeeld"]
+    st.markdown("#### resultaat")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("posten in massa", _nl(len(v["massa"]), 0))
+    c2.metric("posten getrokken en geevalueerd", _nl(len(v["getrokken"]), 0))
+    c3.metric(
+        "maximale fout op de bestanden (\u20ac)",
+        _nl(float(v["resultaat"]["max_fout_convolutie_geld"]), 2),
+        help="Berekend met de gerealiseerde waarden uit de bestanden; door het "
+        "afronden op centen wijkt dit iets af van de evaluatie waarop het "
+        f"voorbeeld is gebaseerd ({_nl(uit['max_fout_oorspronkelijk'], 2)}).",
+    )
+    st.dataframe(v["strata"], hide_index=True, use_container_width=True)
+    if not uit["pdf"]:
+        st.caption("Zonder \u2018reportlab\u2019 bevat de zip geen PDF-rapport.")
+    st.download_button(
+        "voorbeeld downloaden (zip)",
+        data=uit["zip"],
+        file_name="voorbeeld_stapp.zip",
+        mime="application/zip",
+        key="stapp_download",
+        help="Bevat massa.csv, getrokken.csv, voorbeeld.json en rapport.pdf.",
+    )
+    _toon_lokaal_opslaan("lok_dl_stapp_zip", uit["zip"], "voorbeeld_stapp.zip")
+
+
 def _toon_eval_projectie() -> None:
     """Modus 'geprojecteerde eindevaluatie' van het evaluatietabblad."""
     col_inst, col_hoofd = st.columns([1, 3])
@@ -2212,6 +2430,7 @@ def _toon_eval_projectie() -> None:
             key="proj_mat_text",
         )
         knop = st.button("bereken projectie", type="primary", key="run_proj")
+        _toon_strata_csv("projectie")
 
     with col_hoofd:
         subtab = st.radio(
@@ -2346,13 +2565,16 @@ def _toon_eval_projectie() -> None:
 with tab_eval:
     eval_modus = st.radio(
         "modus",
-        ["evaluatie", "geprojecteerde eindevaluatie"],
+        ["evaluatie", "geprojecteerde eindevaluatie", "testvoorbeeld voor Stapp"],
         horizontal=True,
         key="eval_modus",
         help="Evaluatie: de uitkomst van een afgeronde steekproef. "
-        "Geprojecteerde eindevaluatie: een verwachting voor een steekproef die nog loopt.",
+        "Geprojecteerde eindevaluatie: een verwachting voor een steekproef die nog loopt. "
+        "Testvoorbeeld voor Stapp: bestanden en rapport om de uitkomsten van beide apps te vergelijken.",
     )
-    if eval_modus != "evaluatie":
+    if eval_modus == "testvoorbeeld voor Stapp":
+        _toon_stapp_voorbeeld()
+    elif eval_modus != "evaluatie":
         _toon_eval_projectie()
     else:
         col_inst, col_hoofd = st.columns([1, 3])
@@ -2384,6 +2606,7 @@ with tab_eval:
             strat_gran = int(strat_gran_raw) if strat_gran_raw is not None else 10000
 
             strat_knop = st.button("bereken evaluatie", type="primary", key="run_strat")
+            _toon_strata_csv("evaluatie")
 
         with col_hoofd:
             # Gebruik een horizontale keuzerondjes-widget om subtabs te simuleren die we programmatisch kunnen aansturen.

@@ -1,0 +1,123 @@
+import io
+import json
+import zipfile
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (
+    genereer_voorbeeld_stapp,
+    maak_voorbeeld_zip,
+    standaard_aantallen,
+)
+
+
+@pytest.fixture
+def invoer():
+    return pd.DataFrame({
+        "naam": ["A", "B"],
+        "waarde_laag": [1_000_000.0, 250_000.55],
+        "n_laag": [100, 60],
+        "k_laag": [2.4, 0.0],
+        "waarde_hoog": [200_000.0, 0.0],
+        "fout_hoog": [5_000.0, 0.0],
+    })
+
+
+def test_massa_en_getrokken_kloppen_met_invoer(invoer):
+    v = genereer_voorbeeld_stapp(invoer, seed=3)
+    massa, getr = v["massa"], v["getrokken"]
+    assert massa["id"].is_unique
+    assert set(getr["id"]) <= set(massa["id"])
+    assert massa["bedrag"].sum() == pytest.approx(
+        1_000_000 + 250_000.55 + 200_000, abs=0.005
+    )
+    st_ = v["steekproeven"].set_index("naam")
+    assert st_.loc["A", "n_laag"] == 100 and st_.loc["B", "n_laag"] == 60
+    assert st_.loc["A", "fout_hoog"] == pytest.approx(5_000.0, abs=0.005)
+    assert st_.loc["A", "waarde_hoog"] == pytest.approx(200_000.0, abs=0.005)
+    # 100 + 60 getrokken laagposten plus 3 hoogposten van A
+    assert len(getr) == 163
+
+
+def test_bedragen_zijn_hele_centen_en_fout_past_in_post(invoer):
+    v = genereer_voorbeeld_stapp(invoer, seed=5)
+    for kolom in ("bedrag", "bedrag_fout"):
+        cent = v["getrokken"][kolom] * 100
+        assert np.allclose(cent, np.rint(cent))
+    assert (v["getrokken"]["bedrag_fout"] <= v["getrokken"]["bedrag"] + 1e-9).all()
+    assert (v["getrokken"]["bedrag_fout"] >= 0).all()
+
+
+def test_k_gerealiseerd_dicht_bij_gevraagd_en_meeste_posten_foutloos(invoer):
+    v = genereer_voorbeeld_stapp(invoer, seed=11)
+    a = v["strata"].set_index("naam").loc["A"]
+    assert a["k_laag_gerealiseerd"] == pytest.approx(2.4, abs=0.01)
+    assert 3 <= a["aantal_foute_posten_laag"] <= 6
+    b = v["strata"].set_index("naam").loc["B"]
+    assert b["aantal_foute_posten_laag"] == 0
+
+
+def test_taints_hoogstens_een(invoer):
+    inv = invoer.assign(k_laag=[9.0, 0.0])
+    v = genereer_voorbeeld_stapp(inv, seed=2)
+    g = v["getrokken"]
+    laag = g[~g["id"].str.contains("-H")]
+    assert (laag["bedrag_fout"] / laag["bedrag"]).max() <= 1.0 + 1e-9
+
+
+def test_reproduceerbaar_en_andere_seed_geeft_ander_voorbeeld(invoer):
+    a = genereer_voorbeeld_stapp(invoer, seed=7)
+    b = genereer_voorbeeld_stapp(invoer, seed=7)
+    c = genereer_voorbeeld_stapp(invoer, seed=8)
+    pd.testing.assert_frame_equal(a["getrokken"], b["getrokken"])
+    assert not a["getrokken"].equals(c["getrokken"])
+
+
+def test_resultaat_hoort_bij_gerealiseerde_invoer(invoer):
+    from auditstat.geldsteek_gestratificeerd import evalueer_geldsteek_gestratificeerd
+
+    v = genereer_voorbeeld_stapp(invoer, seed=4)
+    opnieuw = evalueer_geldsteek_gestratificeerd(
+        v["steekproeven"], granulariteit=10_000, vergelijk=True
+    )
+    assert opnieuw["max_fout_convolutie_geld"] == pytest.approx(
+        v["resultaat"]["max_fout_convolutie_geld"]
+    )
+
+
+def test_niet_gehele_n_geeft_value_error(invoer):
+    with pytest.raises(ValueError, match="niet geheel"):
+        genereer_voorbeeld_stapp(invoer.assign(n_laag=[100.5, 60]))
+
+
+def test_n_groter_dan_massa_geeft_value_error(invoer):
+    aant = standaard_aantallen(invoer).assign(aantal_massa_laag=[50, 500])
+    with pytest.raises(ValueError, match="groter dan het aantal"):
+        genereer_voorbeeld_stapp(invoer, aantallen=aant)
+
+
+def test_hoogstratum_zonder_posten_geeft_value_error(invoer):
+    aant = standaard_aantallen(invoer).assign(aantal_massa_hoog=[0, 0])
+    with pytest.raises(ValueError, match="hoogstratum"):
+        genereer_voorbeeld_stapp(invoer, aantallen=aant)
+
+
+def test_zip_bevat_bestanden_met_juiste_kolommen(invoer):
+    v = genereer_voorbeeld_stapp(invoer, seed=1)
+    data = maak_voorbeeld_zip(v, pdf=b"%PDF-test")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert sorted(z.namelist()) == [
+            "getrokken.csv",
+            "massa.csv",
+            "rapport.pdf",
+            "voorbeeld.json",
+        ]
+        assert z.read("massa.csv").decode().splitlines()[0] == "id;bedrag"
+        assert (
+            z.read("getrokken.csv").decode().splitlines()[0] == "id;bedrag;bedrag_fout"
+        )
+        info = json.loads(z.read("voorbeeld.json"))
+    assert info["aantal_posten_getrokken"] == len(v["getrokken"])
+    assert info["uitkomst_auditstat"]["max_fout_convolutie"]["euro"] > 0
