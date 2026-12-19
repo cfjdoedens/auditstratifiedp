@@ -404,3 +404,201 @@ def maak_voorbeeld_zip(voorbeeld: dict, pdf: bytes | None = None) -> bytes:
         if pdf is not None:
             z.writestr("rapport.pdf", pdf)
     return buf.getvalue()
+
+
+def maak_invoertabel_uit_parameters(
+    aantal_strata: int,
+    waarde_totaal: float,
+    n_per_stratum: int,
+    foutfractie: float,
+    aandeel_hoog: float = 0.0,
+    fout_hoog_aandeel: float = 0.0,
+    materialiteit: float = 0.01,
+    ihr: str = "H",
+    ibr: str = "H",
+    car: str = "H",
+) -> pd.DataFrame:
+    """Maak een invoertabel voor ``evalueer_geldsteek_gestratificeerd`` uit parameters.
+
+    De totale waarde wordt over de strata verdeeld met gewichten 1/i (het
+    eerste stratum is het grootst). Per stratum is ``n_laag`` gelijk aan
+    ``n_per_stratum`` en ``k_laag = n_laag * foutfractie``. Een
+    ``aandeel_hoog`` van de waarde van elk stratum is hoogstratum, waarvan
+    ``fout_hoog_aandeel`` fout is. Waarden worden op hele euro's afgerond
+    (de laatste cent-afronding gebeurt bij het genereren van het voorbeeld).
+    """
+    if not 1 <= int(aantal_strata) <= 10 or int(aantal_strata) != aantal_strata:
+        raise ValueError("Het aantal strata moet een geheel getal van 1 tot 10 zijn.")
+    if waarde_totaal <= 0:
+        raise ValueError("De totale waarde moet positief zijn.")
+    if int(n_per_stratum) != n_per_stratum or n_per_stratum < 1:
+        raise ValueError("n per stratum moet een geheel getal van minstens 1 zijn.")
+    if not 0 <= foutfractie <= 1:
+        raise ValueError("De foutfractie moet tussen 0 en 1 liggen.")
+    if not 0 <= aandeel_hoog < 1:
+        raise ValueError("Het aandeel hoogstratum moet in [0, 1) liggen.")
+    if not 0 <= fout_hoog_aandeel <= 1:
+        raise ValueError("Het foutaandeel in het hoogstratum moet in [0, 1] liggen.")
+    if not 0 < materialiteit < 1:
+        raise ValueError("De materialiteit moet een fractie in (0, 1) zijn.")
+    for naam, x in (("ihr", ihr), ("ibr", ibr), ("car", car)):
+        if x not in ("H", "M", "L"):
+            raise ValueError(f"{naam} moet H, M of L zijn.")
+    gewichten = np.array([1 / (i + 1) for i in range(int(aantal_strata))])
+    waarden = np.round(waarde_totaal * gewichten / gewichten.sum())
+    waarde_hoog = np.round(waarden * aandeel_hoog)
+    waarde_laag = waarden - waarde_hoog
+    fout_hoog = np.round(waarde_hoog * fout_hoog_aandeel)
+    pop = waarde_laag + waarde_hoog
+    if (fout_hoog >= materialiteit * pop).any():
+        raise ValueError(
+            "De fout in het hoogstratum is minstens zo groot als de materialiteit; "
+            "verlaag het foutaandeel van het hoogstratum of verhoog de materialiteit."
+        )
+    return pd.DataFrame(
+        {
+            "naam": [chr(ord("A") + i) for i in range(int(aantal_strata))],
+            "waarde_laag": waarde_laag,
+            "n_laag": int(n_per_stratum),
+            "k_laag": round(float(n_per_stratum) * foutfractie, 2),
+            "ihr": ihr,
+            "ibr": ibr,
+            "car": car,
+            "materialiteit": materialiteit,
+            "waarde_hoog": waarde_hoog,
+            "fout_hoog": fout_hoog,
+        }
+    )
+
+
+PARAMETERKOLOMMEN = [
+    "aantal_strata",
+    "waarde_totaal",
+    "n_per_stratum",
+    "foutfractie",
+    "aandeel_hoog",
+    "fout_hoog_aandeel",
+    "materialiteit",
+    "ihr",
+    "ibr",
+    "car",
+]
+MAX_VOORBEELDEN = 25
+
+
+def maak_parametertabel_willekeurig(
+    aantal: int, bereiken: dict, seed: int = 1
+) -> pd.DataFrame:
+    """Parametersets voor een reeks voorbeelden, willekeurig binnen bereiken.
+
+    ``bereiken`` heeft per parameter een ``(min, max)``; ontbrekende
+    parameters krijgen een standaardbereik. ``aantal_strata`` en
+    ``n_per_stratum`` zijn geheel. ``ihr``, ``ibr`` en ``car`` zijn H.
+    """
+    if not 1 <= int(aantal) <= MAX_VOORBEELDEN:
+        raise ValueError(f"Het aantal voorbeelden moet 1 tot {MAX_VOORBEELDEN} zijn.")
+    standaard = {
+        "aantal_strata": (1, 4),
+        "waarde_totaal": (1_000_000, 50_000_000),
+        "n_per_stratum": (40, 200),
+        "foutfractie": (0.0, 0.03),
+        "aandeel_hoog": (0.0, 0.15),
+        "fout_hoog_aandeel": (0.0, 0.05),
+        "materialiteit": (0.01, 0.01),
+    }
+    b = {**standaard, **bereiken}
+    for naam, (lo, hi) in b.items():
+        if lo > hi:
+            raise ValueError(f"Bereik van {naam}: minimum is groter dan maximum.")
+    rng = np.random.default_rng(seed)
+
+    def trek(naam):
+        lo, hi = b[naam]
+        return rng.uniform(lo, hi, int(aantal))
+
+    return pd.DataFrame(
+        {
+            "aantal_strata": np.rint(trek("aantal_strata")).astype(int),
+            "waarde_totaal": np.round(trek("waarde_totaal"), -3),
+            "n_per_stratum": np.rint(trek("n_per_stratum")).astype(int),
+            "foutfractie": np.round(trek("foutfractie"), 4),
+            "aandeel_hoog": np.round(trek("aandeel_hoog"), 3),
+            "fout_hoog_aandeel": np.round(trek("fout_hoog_aandeel"), 3),
+            "materialiteit": np.round(trek("materialiteit"), 4),
+            "ihr": "H",
+            "ibr": "H",
+            "car": "H",
+        }
+    )
+
+
+def genereer_voorbeeldreeks(
+    parametersets: pd.DataFrame,
+    instellingen: dict | None = None,
+    seed: int = 1,
+    maak_pdf=None,
+    voortgang=None,
+) -> bytes:
+    """Maak per rij van ``parametersets`` een voorbeeld en lever een zip.
+
+    De zip bevat een map per voorbeeld (``voorbeeld_01`` enz., met dezelfde
+    inhoud als een los voorbeeld) en ``overzicht.csv`` met de parameters,
+    aantallen en uitkomst per voorbeeld. Voorbeeld ``i`` gebruikt seed
+    ``seed + i``. ``maak_pdf(resultaat, instellingen)`` levert de PDF-bytes
+    (optioneel). Bij een fout in een rij: ``ValueError`` met het rijnummer.
+    """
+    if parametersets.empty:
+        raise ValueError("Er zijn geen parametersets.")
+    if len(parametersets) > MAX_VOORBEELDEN:
+        raise ValueError(f"Maximaal {MAX_VOORBEELDEN} voorbeelden per reeks.")
+    ontbrekend = [k for k in PARAMETERKOLOMMEN if k not in parametersets.columns]
+    if ontbrekend:
+        raise ValueError(f"Ontbrekende kolommen: {', '.join(ontbrekend)}.")
+    buf = io.BytesIO()
+    overzicht = []
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for i, (_, rij) in enumerate(parametersets.iterrows(), start=1):
+            try:
+                invoer = maak_invoertabel_uit_parameters(
+                    int(rij["aantal_strata"]),
+                    float(rij["waarde_totaal"]),
+                    int(rij["n_per_stratum"]),
+                    float(rij["foutfractie"]),
+                    float(rij["aandeel_hoog"]),
+                    float(rij["fout_hoog_aandeel"]),
+                    float(rij["materialiteit"]),
+                    str(rij["ihr"]),
+                    str(rij["ibr"]),
+                    str(rij["car"]),
+                )
+                v = genereer_voorbeeld_stapp(
+                    invoer, instellingen=instellingen, seed=seed + i
+                )
+                pdf = maak_pdf(v["resultaat"], v["instellingen"]) if maak_pdf else None
+            except ValueError as e:
+                raise ValueError(f"Voorbeeld {i}: {e}") from e
+            een = maak_voorbeeld_zip(v, pdf)
+            with zipfile.ZipFile(io.BytesIO(een)) as zi:
+                for naam in zi.namelist():
+                    z.writestr(f"voorbeeld_{i:02d}/{naam}", zi.read(naam))
+            res = v["resultaat"]
+            overzicht.append(
+                {
+                    "voorbeeld": f"voorbeeld_{i:02d}",
+                    "seed": seed + i,
+                    **{k: rij[k] for k in PARAMETERKOLOMMEN},
+                    "posten_massa": len(v["massa"]),
+                    "posten_getrokken": len(v["getrokken"]),
+                    "max_fout_euro": float(res["max_fout_convolutie_geld"]),
+                    "max_fout_fractie": float(res["max_fout_convolutie"]),
+                }
+            )
+            if voortgang is not None:
+                voortgang(i / len(parametersets))
+        tab = pd.DataFrame(overzicht)
+        for kolom in tab.select_dtypes(include="number").columns:
+            if kolom in ("seed", "aantal_strata", "n_per_stratum", "posten_massa", "posten_getrokken"):
+                continue
+            tab[kolom] = tab[kolom].map(lambda x: f"{x:.6f}".rstrip("0").rstrip(".").replace(".", ","))
+        z.writestr("overzicht.csv", tab.to_csv(sep=";", index=False, lineterminator="\r\n"))
+    return buf.getvalue()

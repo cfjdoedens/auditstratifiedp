@@ -121,3 +121,90 @@ def test_zip_bevat_bestanden_met_juiste_kolommen(invoer):
         info = json.loads(z.read("voorbeeld.json"))
     assert info["aantal_posten_getrokken"] == len(v["getrokken"])
     assert info["uitkomst_auditstat"]["max_fout_convolutie"]["euro"] > 0
+
+
+def test_invoertabel_uit_parameters_en_voorbeeld():
+    from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (
+        maak_invoertabel_uit_parameters,
+    )
+
+    t = maak_invoertabel_uit_parameters(
+        3, 10_000_000, 80, 0.02, aandeel_hoog=0.1, fout_hoog_aandeel=0.05
+    )
+    assert list(t["naam"]) == ["A", "B", "C"]
+    assert (t["waarde_laag"] + t["waarde_hoog"]).sum() == pytest.approx(10_000_000, abs=3)
+    assert (t["k_laag"] == 1.6).all()
+    v = genereer_voorbeeld_stapp(t, seed=1)
+    assert v["resultaat"]["max_fout_convolutie_geld"] > 0
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"aantal_strata": 0},
+        {"waarde_totaal": 0},
+        {"n_per_stratum": 2.5},
+        {"foutfractie": 1.5},
+        {"aandeel_hoog": 1.0},
+        {"materialiteit": 0},
+        {"ihr": "X"},
+        {"aandeel_hoog": 0.2, "fout_hoog_aandeel": 0.9},
+    ],
+)
+def test_invoertabel_uit_parameters_ongeldig(kw):
+    from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (
+        maak_invoertabel_uit_parameters,
+    )
+
+    basis = dict(aantal_strata=2, waarde_totaal=1e6, n_per_stratum=50, foutfractie=0.01)
+    with pytest.raises(ValueError):
+        maak_invoertabel_uit_parameters(**{**basis, **kw})
+
+
+def test_voorbeeldreeks_zip_met_mappen_en_overzicht():
+    from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (
+        genereer_voorbeeldreeks,
+        maak_parametertabel_willekeurig,
+    )
+
+    tab = maak_parametertabel_willekeurig(
+        3, {"aantal_strata": (1, 2), "n_per_stratum": (30, 50)}, seed=5
+    )
+    assert len(tab) == 3
+    pd.testing.assert_frame_equal(
+        tab,
+        maak_parametertabel_willekeurig(
+            3, {"aantal_strata": (1, 2), "n_per_stratum": (30, 50)}, seed=5
+        ),
+    )
+    data = genereer_voorbeeldreeks(tab, seed=10, maak_pdf=lambda r, i: b"%PDF")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        namen = z.namelist()
+        assert "overzicht.csv" in namen
+        for i in (1, 2, 3):
+            for f in ("massa.csv", "getrokken.csv", "voorbeeld.json", "rapport.pdf"):
+                assert f"voorbeeld_{i:02d}/{f}" in namen
+        assert len(z.read("overzicht.csv").decode().splitlines()) == 4
+
+
+def test_voorbeeldreeks_fout_noemt_rijnummer():
+    from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (
+        genereer_voorbeeldreeks,
+        maak_parametertabel_willekeurig,
+    )
+
+    tab = maak_parametertabel_willekeurig(2, {}, seed=1)
+    tab.loc[1, "foutfractie"] = 2.0
+    with pytest.raises(ValueError, match="Voorbeeld 2"):
+        genereer_voorbeeldreeks(tab)
+
+
+def test_parametertabel_ongeldige_bereiken():
+    from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (
+        maak_parametertabel_willekeurig,
+    )
+
+    with pytest.raises(ValueError):
+        maak_parametertabel_willekeurig(0, {})
+    with pytest.raises(ValueError, match="minimum"):
+        maak_parametertabel_willekeurig(2, {"foutfractie": (0.5, 0.1)})

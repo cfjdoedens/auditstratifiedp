@@ -84,7 +84,11 @@ with _import_slot():
                 haro_nog_nodige_zekerheid,
             )
             from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (  # pyrefly: ignore[missing-import]
+                MAX_VOORBEELDEN,
                 genereer_voorbeeld_stapp,
+                genereer_voorbeeldreeks,
+                maak_invoertabel_uit_parameters,
+                maak_parametertabel_willekeurig,
                 maak_voorbeeld_zip,
                 standaard_aantallen,
             )
@@ -337,6 +341,8 @@ for key, standaard in {
     "eval_tabel_key": 0,
     "eval_csv_upload_key": 0,
     "stapp_voorbeeld": None,
+    "stapp3_tabel": None,
+    "stapp3_zip": None,
     "proj_csv_upload_key": 0,
     "proj_df_saved": LEGE_PROJ_DF.copy(),
     "proj_subtab_index": 0,
@@ -2294,26 +2300,9 @@ def _toon_eval_rapport(res: dict) -> None:
         )
 
 
-def _toon_stapp_voorbeeld() -> None:
-    """Modus 'testvoorbeeld voor Stapp': massa, getrokken posten en rapport."""
-    st.subheader("testvoorbeeld voor Stapp")
-    st.caption(
-        "Maakt uit de actuele evaluatie een fictief voorbeeld voor Stapp: een "
-        "massabestand (id, bedrag), een bestand met de getrokken en "
-        "geevalueerde posten (id, bedrag, bedrag_fout) en een PDF-rapport van "
-        "deze app, samen in een zip. Niveau 1: gebaseerd op de invoertabel van "
-        "de laatste evaluatie. (Niveau 2, vanuit parameters, en niveau 3, "
-        "meerdere voorbeelden, volgen.)"
-    )
-    res = st.session_state.eval_res
-    instellingen = st.session_state.eval_rapport_instellingen
-    if res is None or instellingen is None:
-        st.info(
-            "Voer eerst een evaluatie uit in de modus \u2018evaluatie\u2019; "
-            "het voorbeeld wordt daarop gebaseerd."
-        )
-        return
-    invoer = res["steekproeven"]
+def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
+    """Aantallen, seed, knop en resultaat van een Stapp-voorbeeld."""
+    sleutel = abs(hash((tuple(invoer["naam"]), tuple(invoer["n_laag"]))))
     voorstel = standaard_aantallen(invoer)
     st.markdown("#### aantal posten in de massa")
     st.caption(
@@ -2321,10 +2310,9 @@ def _toon_stapp_voorbeeld() -> None:
         "(lognormaal, in hele centen) en tellen op tot de waarde van het "
         "stratum. Het hoogstratum wordt volledig beoordeeld."
     )
-    sleutel = f"stapp_aantallen_{abs(hash(tuple(voorstel['aantal_massa_laag'])))}_{tuple(invoer['naam'])}"
     aantallen = st.data_editor(
         voorstel,
-        key=sleutel,
+        key=f"{p}_aantallen_{sleutel}",
         hide_index=True,
         use_container_width=True,
         disabled=["naam"],
@@ -2341,10 +2329,10 @@ def _toon_stapp_voorbeeld() -> None:
         },
     )
     seed = st.number_input(
-        "seed", min_value=0, value=1, step=1, key="stapp_seed",
+        "seed", min_value=0, value=1, step=1, key=f"{p}_seed",
         help="Dezelfde seed en invoer geven hetzelfde voorbeeld.",
     )
-    if st.button("voorbeeld maken", key="stapp_maken"):
+    if st.button("voorbeeld maken", key=f"{p}_maken"):
         try:
             with st.spinner("Voorbeeld wordt gemaakt\u2026"):
                 v = genereer_voorbeeld_stapp(
@@ -2360,7 +2348,7 @@ def _toon_stapp_voorbeeld() -> None:
                     "voorbeeld": v,
                     "zip": maak_voorbeeld_zip(v, pdf),
                     "pdf": pdf is not None,
-                    "max_fout_oorspronkelijk": float(res["max_fout_convolutie_geld"]),
+                    "max_fout_oorspronkelijk": referentie,
                 }
         except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
             st.session_state.stapp_voorbeeld = None
@@ -2377,8 +2365,12 @@ def _toon_stapp_voorbeeld() -> None:
         "maximale fout op de bestanden (\u20ac)",
         _nl(float(v["resultaat"]["max_fout_convolutie_geld"]), 2),
         help="Berekend met de gerealiseerde waarden uit de bestanden; door het "
-        "afronden op centen wijkt dit iets af van de evaluatie waarop het "
-        f"voorbeeld is gebaseerd ({_nl(uit['max_fout_oorspronkelijk'], 2)}).",
+        "afronden op centen wijkt dit iets af van de evaluatie van de invoertabel"
+        + (
+            f" ({_nl(uit['max_fout_oorspronkelijk'], 2)})."
+            if uit["max_fout_oorspronkelijk"] is not None
+            else "."
+        ),
     )
     st.dataframe(v["strata"], hide_index=True, use_container_width=True)
     if not uit["pdf"]:
@@ -2388,10 +2380,194 @@ def _toon_stapp_voorbeeld() -> None:
         data=uit["zip"],
         file_name="voorbeeld_stapp.zip",
         mime="application/zip",
-        key="stapp_download",
+        key=f"{p}_download",
         help="Bevat massa.csv, getrokken.csv, voorbeeld.json en rapport.pdf.",
     )
-    _toon_lokaal_opslaan("lok_dl_stapp_zip", uit["zip"], "voorbeeld_stapp.zip")
+    _toon_lokaal_opslaan(f"lok_dl_{p}_zip", uit["zip"], "voorbeeld_stapp.zip")
+
+
+
+
+def _toon_stapp_reeks() -> None:
+    """Niveau 3: meerdere Stapp-voorbeelden uit een tabel met parametersets."""
+    st.markdown("#### instellingen voor alle voorbeelden")
+    c1, c2, c3, c4 = st.columns(4)
+    zekerheid = c1.number_input("zekerheid", 0.5, 0.999, 0.95, 0.01, key="stapp3_zekerheid")
+    model = c2.selectbox("model", ["binomiaal", "poisson"], key="stapp3_model")
+    gran = c3.number_input("granulariteit", 1000, value=10_000, step=1000, key="stapp3_gran")
+    seed = c4.number_input(
+        "seed", 0, value=1, step=1, key="stapp3_seed",
+        help="Voorbeeld i gebruikt seed + i; de parametertabel gebruikt deze seed ook.",
+    )
+    st.markdown("#### bereiken voor de parametertabel")
+    st.caption(
+        "Elke parameter wordt per voorbeeld willekeurig gekozen binnen "
+        "[minimum, maximum]. De tabel is daarna nog te bewerken."
+    )
+    aantal = st.number_input(
+        "aantal voorbeelden", 1, MAX_VOORBEELDEN, 5, 1, key="stapp3_aantal"
+    )
+    standaard = {
+        "aantal_strata": (1, 4, "aantal strata", 1.0),
+        "waarde_totaal": (1_000_000.0, 50_000_000.0, "totale waarde (\u20ac)", 1_000_000.0),
+        "n_per_stratum": (40, 200, "n per stratum", 10.0),
+        "foutfractie": (0.0, 0.03, "foutfractie laag", 0.005),
+        "aandeel_hoog": (0.0, 0.15, "aandeel hoogstratum", 0.01),
+        "fout_hoog_aandeel": (0.0, 0.05, "foutaandeel hoogstratum", 0.01),
+    }
+    bereiken = {}
+    for naam, (lo, hi, label, stap) in standaard.items():
+        k1, k2, k3 = st.columns([2, 1, 1])
+        k1.markdown(f"**{label}**")
+        mn = k2.number_input("min", value=float(lo), step=stap, key=f"stapp3_{naam}_min", label_visibility="collapsed")
+        mx = k3.number_input("max", value=float(hi), step=stap, key=f"stapp3_{naam}_max", label_visibility="collapsed")
+        bereiken[naam] = (mn, mx)
+    if st.button("parametertabel maken", key="stapp3_tabel_maken"):
+        try:
+            st.session_state.stapp3_tabel = maak_parametertabel_willekeurig(
+                int(aantal), bereiken, int(seed)
+            )
+            st.session_state.stapp3_zip = None
+        except ValueError as e:
+            st.error(str(e))
+    tabel = st.session_state.stapp3_tabel
+    if tabel is None:
+        return
+    st.markdown("#### parametersets")
+    bewerkt = st.data_editor(
+        tabel,
+        key=f"stapp3_editor_{abs(hash(tabel.to_json()))}",
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "ihr": st.column_config.SelectboxColumn("ihr", options=["H", "M", "L"]),
+            "ibr": st.column_config.SelectboxColumn("ibr", options=["H", "M", "L"]),
+            "car": st.column_config.SelectboxColumn("car", options=["H", "M", "L"]),
+        },
+    )
+    if st.button("voorbeelden maken", key="stapp3_maken"):
+        voortgang = st.progress(0.0, text="Voorbeelden worden gemaakt\u2026")
+        try:
+            st.session_state.stapp3_zip = genereer_voorbeeldreeks(
+                bewerkt,
+                {"zekerheid": float(zekerheid), "model": model, "granulariteit": int(gran)},
+                int(seed),
+                maak_pdf=maak_evaluatie_rapport_pdf,
+                voortgang=lambda f: voortgang.progress(f, text="Voorbeelden worden gemaakt\u2026"),
+            )
+        except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
+            st.session_state.stapp3_zip = None
+            st.error(f"De voorbeelden konden niet worden gemaakt: {e}")
+        voortgang.empty()
+    if st.session_state.stapp3_zip is not None:
+        st.success(f"{len(bewerkt)} voorbeelden gemaakt.")
+        st.download_button(
+            "voorbeelden downloaden (zip)",
+            data=st.session_state.stapp3_zip,
+            file_name="voorbeelden_stapp.zip",
+            mime="application/zip",
+            key="stapp3_download",
+            help="Een map per voorbeeld (massa.csv, getrokken.csv, voorbeeld.json, "
+            "rapport.pdf) en overzicht.csv met parameters en uitkomsten.",
+        )
+        _toon_lokaal_opslaan("lok_dl_stapp3_zip", st.session_state.stapp3_zip, "voorbeelden_stapp.zip")
+
+
+def _toon_stapp_voorbeeld() -> None:
+    """Modus 'testvoorbeeld voor Stapp': massa, getrokken posten en rapport."""
+    st.subheader("testvoorbeeld voor Stapp")
+    st.caption(
+        "Maakt een fictief voorbeeld voor Stapp: een massabestand (id, bedrag), "
+        "een bestand met de getrokken en geevalueerde posten (id, bedrag, "
+        "bedrag_fout) en een PDF-rapport van deze app, samen in een zip. "
+        "Niveau 1: gebaseerd op de invoertabel van de laatste evaluatie. "
+        "Niveau 2: de invoertabel wordt uit parameters gemaakt. Niveau 3: "
+        "meerdere voorbeelden uit een reeks parameters, in een zip."
+    )
+    niveau = st.radio(
+        "niveau",
+        ["1. uit de laatste evaluatie", "2. uit parameters", "3. meerdere voorbeelden"],
+        horizontal=True,
+        key="stapp_niveau",
+    )
+    if niveau.startswith("1"):
+        res = st.session_state.eval_res
+        instellingen = st.session_state.eval_rapport_instellingen
+        if res is None or instellingen is None:
+            st.info(
+                "Voer eerst een evaluatie uit in de modus \u2018evaluatie\u2019; "
+                "het voorbeeld wordt daarop gebaseerd."
+            )
+            return
+        _stapp_maak_en_toon(
+            res["steekproeven"],
+            instellingen,
+            float(res["max_fout_convolutie_geld"]),
+            "stapp1",
+        )
+        return
+
+    if niveau.startswith("3"):
+        _toon_stapp_reeks()
+        return
+
+    st.markdown("#### parameters")
+    c1, c2, c3 = st.columns(3)
+    aantal_strata = c1.number_input("aantal strata", 1, 10, 3, 1, key="stapp2_strata")
+    waarde_totaal = c2.number_input(
+        "totale waarde populatie (\u20ac)", 1.0, value=10_000_000.0, step=100_000.0,
+        key="stapp2_waarde",
+        help="Wordt over de strata verdeeld met gewichten 1/i (stratum A is het grootst).",
+    )
+    n_per = c3.number_input(
+        "n per stratum (laag)", 1, value=80, step=10, key="stapp2_n"
+    )
+    c4, c5, c6 = st.columns(3)
+    foutfractie = c4.number_input(
+        "foutfractie laagstratum", 0.0, 1.0, 0.01, 0.005, format="%.4f",
+        key="stapp2_fout",
+        help="k per stratum is n maal deze fractie (som van de foutfracties).",
+    )
+    aandeel_hoog = c5.number_input(
+        "aandeel hoogstratum", 0.0, 0.99, 0.0, 0.05, key="stapp2_hoog",
+        help="Deel van de waarde van elk stratum dat hoogstratum is (volledig beoordeeld).",
+    )
+    fout_hoog = c6.number_input(
+        "fout in hoogstratum (aandeel)", 0.0, 1.0, 0.0, 0.01, key="stapp2_fouthoog",
+        help="Deel van de waarde van het hoogstratum dat fout is.",
+    )
+    c7, c8, c9, c10 = st.columns(4)
+    mat = c7.number_input(
+        "materialiteit (fractie)", 0.0001, 0.99, 0.01, 0.005, format="%.4f",
+        key="stapp2_mat",
+    )
+    ihr = c8.selectbox("ihr", ["H", "M", "L"], key="stapp2_ihr")
+    ibr = c9.selectbox("ibr", ["H", "M", "L"], key="stapp2_ibr")
+    car = c10.selectbox("car", ["H", "M", "L"], key="stapp2_car")
+    c11, c12, c13 = st.columns(3)
+    zekerheid = c11.number_input(
+        "zekerheid", 0.5, 0.999, 0.95, 0.01, key="stapp2_zekerheid"
+    )
+    model = c12.selectbox("model", ["binomiaal", "poisson"], key="stapp2_model")
+    gran = c13.number_input(
+        "granulariteit", 1000, value=10_000, step=1000, key="stapp2_gran"
+    )
+    try:
+        invoer = maak_invoertabel_uit_parameters(
+            int(aantal_strata), float(waarde_totaal), int(n_per), float(foutfractie),
+            float(aandeel_hoog), float(fout_hoog), float(mat), ihr, ibr, car,
+        )
+    except ValueError as e:
+        st.error(str(e))
+        return
+    st.markdown("#### gegenereerde invoertabel")
+    st.dataframe(invoer, hide_index=True, width="stretch")
+    _stapp_maak_en_toon(
+        invoer,
+        {"zekerheid": float(zekerheid), "model": model, "granulariteit": int(gran)},
+        None,
+        "stapp2",
+    )
 
 
 def _toon_eval_projectie() -> None:
