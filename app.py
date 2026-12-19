@@ -2314,7 +2314,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         voorstel,
         key=f"{p}_aantallen_{sleutel}",
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
         disabled=["naam"],
         column_config={
             "naam": "stratum",
@@ -2372,7 +2372,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
             else "."
         ),
     )
-    st.dataframe(v["strata"], hide_index=True, use_container_width=True)
+    st.dataframe(v["strata"], hide_index=True, width="stretch")
     if not uit["pdf"]:
         st.caption("Zonder \u2018reportlab\u2019 bevat de zip geen PDF-rapport.")
     st.download_button(
