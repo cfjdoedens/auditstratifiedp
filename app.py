@@ -2300,10 +2300,31 @@ def _toon_eval_rapport(res: dict) -> None:
         )
 
 
+STAPP_VARIANTEN = {
+    "gelijke taints, \u00e9\u00e9n hoogpost (voor vergelijking met Stapp)": "gelijk",
+    "enkele foute posten, meerdere hoogposten (realistischer)": "gespreid",
+}
+
+
+def _kies_stapp_variant(sleutel: str) -> str:
+    """Keuze van de variant; geeft 'gelijk' of 'gespreid'."""
+    label = st.radio(
+        "variant",
+        list(STAPP_VARIANTEN),
+        key=sleutel,
+        help="Gelijke taints: elke getrokken laagpost krijgt dezelfde taint "
+        "(k/n) en het hoogstratum is \u00e9\u00e9n post, zodat elke manier "
+        "waarop Stapp de taints samenvat dezelfde k geeft. Gespreid: enkele "
+        "foute posten met verschillende taints en meerdere hoogposten.",
+    )
+    return STAPP_VARIANTEN[label]
+
+
 def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
     """Aantallen, seed, knop en resultaat van een Stapp-voorbeeld."""
-    sleutel = abs(hash((tuple(invoer["naam"]), tuple(invoer["n_laag"]))))
-    voorstel = standaard_aantallen(invoer)
+    variant = _kies_stapp_variant(f"{p}_variant")
+    sleutel = abs(hash((tuple(invoer["naam"]), tuple(invoer["n_laag"]), variant)))
+    voorstel = standaard_aantallen(invoer, variant)
     st.markdown("#### aantal posten in de massa")
     st.caption(
         "Het aantal posten waaruit wordt getrokken. De bedragen zijn fictief "
@@ -2315,7 +2336,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         key=f"{p}_aantallen_{sleutel}",
         hide_index=True,
         width="stretch",
-        disabled=["naam"],
+        disabled=["naam"] + (["aantal_massa_hoog"] if variant == "gelijk" else []),
         column_config={
             "naam": "stratum",
             "aantal_massa_laag": st.column_config.NumberColumn(
@@ -2340,6 +2361,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
                     aantallen=aantallen,
                     instellingen=instellingen,
                     seed=int(seed),
+                    variant=variant,
                 )
                 pdf = None
                 if maak_evaluatie_rapport_pdf is not None:
@@ -2381,7 +2403,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         file_name="voorbeeld_stapp.zip",
         mime="application/zip",
         key=f"{p}_download",
-        help="Bevat massa.csv, getrokken.csv, voorbeeld.json en rapport.pdf.",
+        help="Bevat massa.csv (bij variant gelijk met bedrag_fout per post, anders ook getrokken.csv), voorbeeld.json en rapport.pdf.",
     )
     _toon_lokaal_opslaan(f"lok_dl_{p}_zip", uit["zip"], "voorbeeld_stapp.zip")
 
@@ -2399,6 +2421,7 @@ def _toon_stapp_reeks() -> None:
         "seed", 0, value=1, step=1, key="stapp3_seed",
         help="Voorbeeld i gebruikt seed + i; de parametertabel gebruikt deze seed ook.",
     )
+    variant = _kies_stapp_variant("stapp3_variant")
     st.markdown("#### bereiken voor de parametertabel")
     st.caption(
         "Elke parameter wordt per voorbeeld willekeurig gekozen binnen "
@@ -2453,6 +2476,7 @@ def _toon_stapp_reeks() -> None:
                 {"zekerheid": float(zekerheid), "model": model, "granulariteit": int(gran)},
                 int(seed),
                 maak_pdf=maak_evaluatie_rapport_pdf,
+                variant=variant,
                 voortgang=lambda f: voortgang.progress(f, text="Voorbeelden worden gemaakt\u2026"),
             )
         except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
@@ -2477,9 +2501,10 @@ def _toon_stapp_voorbeeld() -> None:
     """Modus 'testvoorbeeld voor Stapp': massa, getrokken posten en rapport."""
     st.subheader("testvoorbeeld voor Stapp")
     st.caption(
-        "Maakt een fictief voorbeeld voor Stapp: een massabestand (id, bedrag), "
-        "een bestand met de getrokken en geevalueerde posten (id, bedrag, "
-        "bedrag_fout) en een PDF-rapport van deze app, samen in een zip. "
+        "Maakt een fictief voorbeeld voor Stapp: een massabestand (id, bedrag; "
+        "bij variant gelijk ook bedrag_fout per post, want Stapp trekt zelf; "
+        "bij variant gespreid een apart bestand met de getrokken en "
+        "geevalueerde posten) en een PDF-rapport van deze app, samen in een zip. "
         "Niveau 1: gebaseerd op de invoertabel van de laatste evaluatie. "
         "Niveau 2: de invoertabel wordt uit parameters gemaakt. Niveau 3: "
         "meerdere voorbeelden uit een reeks parameters, in een zip."

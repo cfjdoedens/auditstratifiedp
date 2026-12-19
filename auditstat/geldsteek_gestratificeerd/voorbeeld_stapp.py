@@ -20,6 +20,19 @@ Opzet per stratum:
   die worden allemaal beoordeeld (dus ook in het getrokkenbestand). De
   ``fout_hoog`` zit in een of enkele posten.
 
+Varianten (``variant``):
+
+* ``"gelijk"`` (standaard): bedoeld om de uitkomst van deze app met die van
+  een andere app te vergelijken, ongeacht hoe die de taints samenvat. Alle
+  getrokken laagposten hebben dezelfde taint ``t = k_laag / n_laag`` (afgerond
+  op drie decimalen, minimaal 0,001 als ``k_laag > 0``); de laagbedragen zijn
+  dan veelvouden van 10 euro, zodat ``bedrag_fout = t * bedrag`` exact in hele
+  centen past. Het hoogstratum is een enkele post met ``waarde_hoog`` en
+  ``fout_hoog``. Dan geven de som van de taints, de gemiddelde taint maal ``n``
+  en de geldgewogen fractie maal ``n`` dezelfde ``k``.
+* ``"gespreid"``: realistischer; enkele foute posten met scheef verdeelde
+  taints en meerdere hoogposten (zie hierboven).
+
 Door het afronden op centen wijkt de gerealiseerde som van de foutfracties
 iets af van ``k_laag``. De uitkomst wordt daarom berekend met de
 gerealiseerde waarden (die staan in ``steekproeven``).
@@ -56,11 +69,14 @@ INVOERKOLOMMEN = [
 _SIGMA_STANDAARD = 0.9
 
 
-def standaard_aantallen(steekproeven: pd.DataFrame) -> pd.DataFrame:
+def standaard_aantallen(
+    steekproeven: pd.DataFrame, variant: str = "gelijk"
+) -> pd.DataFrame:
     """Voorstel voor het aantal posten in de massa per stratum.
 
     Laag: tien keer de steekproefomvang (minimaal 200). Hoog: 3 posten als er
-    een hoogstratum is, anders 0. De gebruiker kan dit overschrijven.
+    een hoogstratum is, anders 0 (bij variant ``"gelijk"``: 1 in plaats van 3,
+    en dat ligt vast). De gebruiker kan dit overschrijven.
     """
     return pd.DataFrame({
         "naam": steekproeven["naam"].astype(str).to_numpy(),
@@ -68,7 +84,8 @@ def standaard_aantallen(steekproeven: pd.DataFrame) -> pd.DataFrame:
             max(200, int(math.ceil(float(n))) * 10) for n in steekproeven["n_laag"]
         ],
         "aantal_massa_hoog": [
-            3 if float(w) > 0 else 0 for w in steekproeven["waarde_hoog"].fillna(0)
+            (1 if variant == "gelijk" else 3) if float(w) > 0 else 0
+                for w in steekproeven["waarde_hoog"].fillna(0)
         ],
     })
 
@@ -77,10 +94,46 @@ def _cent(x: float) -> int:
     return int(round(float(x) * 100))
 
 
+def _beperk_tot_maximum(b: np.ndarray, maximum: int) -> np.ndarray:
+    """Knip bedragen af op ``maximum`` en verdeel het teveel over de kleinere posten."""
+    if maximum < 1 or int(b.sum()) > len(b) * maximum:
+        raise ValueError(
+            "Te weinig posten in de massa: niet alle posten kunnen kleiner "
+            "blijven dan het steekproefinterval. Neem meer posten in de massa."
+        )
+    b = b.copy()
+    for _ in range(100):
+        over = b > maximum
+        if not over.any():
+            return b
+        teveel = int((b[over] - maximum).sum())
+        b[over] = maximum
+        ruimte = maximum - b
+        gewicht = np.where(ruimte > 0, b, 0).astype(float)
+        deel = np.floor(gewicht / gewicht.sum() * teveel).astype(np.int64)
+        deel = np.minimum(deel, ruimte)
+        b += deel
+        rest = teveel - int(deel.sum())
+        for i in np.argsort(-(maximum - b)):
+            if rest == 0:
+                break
+            plus = min(rest, int(maximum - b[i]))
+            b[i] += plus
+            rest -= plus
+    raise ValueError("Het afknippen van de bedragen tot het interval lukte niet.")
+
+
 def _verdeel_in_centen(
-    totaal_cent: int, aantal: int, rng: np.random.Generator, sigma: float
+    totaal_cent: int,
+    aantal: int,
+    rng: np.random.Generator,
+    sigma: float,
+    maximum: int | None = None,
 ) -> np.ndarray:
-    """Lognormale bedragen in hele centen (minimaal 1) met exact deze som."""
+    """Lognormale bedragen in hele centen (minimaal 1) met exact deze som.
+
+    Met ``maximum`` is elk bedrag hoogstens dit aantal centen.
+    """
     if aantal <= 0:
         if totaal_cent != 0:
             raise ValueError("Een waarde zonder posten kan niet worden verdeeld.")
@@ -102,7 +155,30 @@ def _verdeel_in_centen(
             verschil += neem
             if verschil == 0:
                 break
+    if maximum is not None:
+        b = _beperk_tot_maximum(b, maximum)
     return b
+
+
+def _bedragen_in_eenheden(
+    totaal_cent: int,
+    aantal: int,
+    rng: np.random.Generator,
+    sigma: float,
+    eenheid: int,
+    interval_cent: float | None = None,
+) -> np.ndarray:
+    """Als ``_verdeel_in_centen``, maar elk bedrag is een veelvoud van ``eenheid`` cent.
+
+    Met ``interval_cent`` is elk bedrag strikt kleiner dan dit interval.
+    """
+    maximum = None
+    if interval_cent is not None:
+        maximum = int(math.ceil(interval_cent / eenheid)) - 1
+    if eenheid == 1:
+        return _verdeel_in_centen(totaal_cent, aantal, rng, sigma, maximum)
+    eenheden = int(round(totaal_cent / eenheid))
+    return _verdeel_in_centen(eenheden, aantal, rng, sigma, maximum) * eenheid
 
 
 def _verdeel_met_plafond(
@@ -132,7 +208,7 @@ def _veilige_naam(naam: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", str(naam)).strip("_") or "stratum"
 
 
-def _laag_stratum(rij, aantal_massa, rng, sigma, prefix):
+def _laag_stratum(rij, aantal_massa, rng, sigma, prefix, gelijk=False):
     n = float(rij["n_laag"])
     if n != int(n):
         raise ValueError(
@@ -146,14 +222,39 @@ def _laag_stratum(rij, aantal_massa, rng, sigma, prefix):
             f"Stratum '{rij['naam']}': n_laag ({n}) is groter dan het aantal "
             f"posten in de massa ({aantal_massa})."
         )
-    bedragen = _verdeel_in_centen(_cent(rij["waarde_laag"]), aantal_massa, rng, sigma)
+    taint = 0.0
+    if gelijk and n > 0 and k > 0:
+        taint = min(1.0, max(0.001, round(k / n, 3)))
+    eenheid = 1000 if taint > 0 else 1
+    totaal_cent = int(round(_cent(rij["waarde_laag"]) / eenheid)) * eenheid
+    interval = totaal_cent / n if n > 0 else None
+    bedragen = _bedragen_in_eenheden(
+        totaal_cent, aantal_massa, rng, sigma, eenheid, interval
+    )
     ids = [f"{prefix}-{i + 1:06d}" for i in range(aantal_massa)]
     if n == 0:
-        return ids, bedragen, [], [], []
-    gekozen = rng.choice(
-        aantal_massa, size=n, replace=False, p=bedragen / bedragen.sum()
-    )
+        return ids, bedragen, [], [], None, None, np.zeros(len(bedragen), dtype=np.int64)
+    # Systematische geldsteekproef: leg het geld in de volgorde van de massa
+    # achter elkaar, trek een punt in het eerste interval en daarna op
+    # dezelfde plek in elk volgend interval. Elke post is kleiner dan het
+    # interval en wordt dus hoogstens een keer geraakt.
+    start = float(rng.uniform(0, interval))
+    posities = start + interval * np.arange(n)
+    eind = np.cumsum(bedragen)
+    gekozen = np.searchsorted(eind, posities, side="right")
+    gekozen = np.minimum(gekozen, aantal_massa - 1)
+    if len(set(gekozen.tolist())) != n:
+        raise ValueError(
+            f"Stratum '{rij['naam']}': de systematische steekproef raakte "
+            "een post meer dan een keer; neem meer posten in de massa."
+        )
     fout = np.zeros(n, dtype=np.int64)
+    if gelijk:
+        fout_massa = np.zeros(len(bedragen), dtype=np.int64)
+        if taint > 0:
+            fout_massa = (bedragen // 1000) * int(round(taint * 1000))
+            fout = fout_massa[gekozen]
+        return ids, bedragen, gekozen, fout, interval, start, fout_massa
     if k > 0:
         m_min = int(math.ceil(k - 1e-9))
         extra = int(rng.integers(0, min(n - m_min, m_min) + 1))
@@ -162,12 +263,24 @@ def _laag_stratum(rij, aantal_massa, rng, sigma, prefix):
         taints = _verdeel_met_plafond(k, np.ones(m), rng)
         b = bedragen[gekozen[fout_posten]]
         fout[fout_posten] = np.clip(np.rint(taints * b).astype(np.int64), 1, b)
-    return ids, bedragen, gekozen, fout, None
+    return ids, bedragen, gekozen, fout, interval, start, None
 
 
-def _hoog_stratum(rij, aantal_massa, rng, sigma, prefix):
+def _hoog_stratum(rij, aantal_massa, rng, sigma, prefix, gelijk=False):
     waarde = _cent(rij["waarde_hoog"])
     fout_cent = _cent(rij["fout_hoog"])
+    if gelijk:
+        if fout_cent > waarde:
+            raise ValueError(
+                f"Stratum '{rij['naam']}': fout_hoog is groter dan waarde_hoog."
+            )
+        if waarde == 0:
+            return [], np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+        return (
+            [f"{prefix}-H001"],
+            np.array([waarde], dtype=np.int64),
+            np.array([fout_cent], dtype=np.int64),
+        )
     if aantal_massa <= 0:
         if waarde > 0 or fout_cent > 0:
             raise ValueError(
@@ -205,6 +318,7 @@ def genereer_voorbeeld_stapp(
     instellingen: dict | None = None,
     seed: int = 1,
     sigma: float = _SIGMA_STANDAARD,
+    variant: str = "gelijk",
 ) -> dict:
     """Maak een Stapp-voorbeeld uit een invoertabel van de evaluatie.
 
@@ -222,6 +336,9 @@ def genereer_voorbeeld_stapp(
         binomiaal, 10.000).
     seed : int
         Voor reproduceerbaarheid.
+    variant : {"gelijk", "gespreid"}
+        Zie de moduledocstring. Bij ``"gelijk"`` bestaat het hoogstratum uit
+        een enkele post, ongeacht ``aantal_massa_hoog``.
 
     Returns
     -------
@@ -230,6 +347,9 @@ def genereer_voorbeeld_stapp(
     ``strata`` (aantallen per stratum), ``resultaat`` (uitkomst van
     ``evalueer_geldsteek_gestratificeerd``), ``instellingen`` en ``seed``.
     """
+    if variant not in ("gelijk", "gespreid"):
+        raise ValueError("variant moet 'gelijk' of 'gespreid' zijn.")
+    gelijk = variant == "gelijk"
     instellingen = {
         "zekerheid": 0.95,
         "model": "binomiaal",
@@ -259,7 +379,7 @@ def genereer_voorbeeld_stapp(
             "duidelijk verschillende namen."
         )
     if aantallen is None:
-        aantallen = standaard_aantallen(invoer)
+        aantallen = standaard_aantallen(invoer, variant)
     aantallen = aantallen.set_index(aantallen["naam"].astype(str))
 
     rng = np.random.default_rng(seed)
@@ -268,6 +388,7 @@ def genereer_voorbeeld_stapp(
     getr_ids: list[str] = []
     getr_bedragen: list[np.ndarray] = []
     getr_fout: list[np.ndarray] = []
+    massa_fout: list[np.ndarray] = []
     gerealiseerd = invoer.copy()
     strata_rijen = []
 
@@ -277,15 +398,30 @@ def genereer_voorbeeld_stapp(
             raise ValueError(f"Geen aantallen opgegeven voor stratum '{naam}'.")
         n_massa_laag = int(aantallen.loc[naam, "aantal_massa_laag"])
         n_massa_hoog = int(aantallen.loc[naam, "aantal_massa_hoog"])
+        if gelijk:
+            n_massa_hoog = 1 if float(rij["waarde_hoog"]) > 0 else 0
         prefix = voorvoegsels[i]
 
-        ids_l, b_l, gekozen, fout_l, _ = _laag_stratum(
-            rij, n_massa_laag, rng, sigma, prefix
+        ids_l, b_l, gekozen, fout_l, interval, start, fout_m = _laag_stratum(
+            rij, n_massa_laag, rng, sigma, prefix, gelijk
         )
-        ids_h, b_h, fout_h = _hoog_stratum(rij, n_massa_hoog, rng, sigma, prefix)
+        ids_h, b_h, fout_h = _hoog_stratum(
+            rij, n_massa_hoog, rng, sigma, prefix, gelijk
+        )
+
+        if gelijk and interval is not None and len(b_h) and b_h.min() <= interval:
+            raise ValueError(
+                f"Stratum '{naam}': waarde_hoog ({b_h.sum() / 100:.2f} euro) "
+                f"is niet groter dan het steekproefinterval "
+                f"({interval / 100:.2f} euro); die post zou in het "
+                "laagstratum worden getrokken. Verhoog waarde_hoog of "
+                "verlaag waarde_laag/n_laag."
+            )
 
         massa_ids += ids_l + ids_h
         massa_bedragen += [b_l, b_h]
+        if gelijk:
+            massa_fout += [fout_m, fout_h]
         if len(gekozen):
             getr_ids += [ids_l[j] for j in gekozen]
             getr_bedragen.append(b_l[gekozen])
@@ -312,14 +448,20 @@ def genereer_voorbeeld_stapp(
             "aantal_beoordeeld_hoog": n_massa_hoog,
             "aantal_foute_posten_laag": m_fout,
             "aantal_foute_posten_hoog": int((fout_h > 0).sum()),
+            "interval_laag": None if interval is None else interval / 100,
+            "startpunt_laag": None if start is None else start / 100,
             "k_laag_gevraagd": float(rij["k_laag"]),
             "k_laag_gerealiseerd": k_real,
         })
 
     ids = np.array(massa_ids)
     bedragen = np.concatenate(massa_bedragen)
-    volgorde = rng.permutation(len(ids))
-    massa = pd.DataFrame({"id": ids[volgorde], "bedrag": bedragen[volgorde] / 100})
+    # De volgorde van de massa is de volgorde waarin het geld is neergelegd.
+    massa = pd.DataFrame({"id": ids, "bedrag": bedragen / 100})
+    if gelijk:
+        # Elke post heeft een foutbedrag (dezelfde taint voor alle laagposten);
+        # Stapp trekt zelf en vindt de fout van elke getrokken post hier.
+        massa["bedrag_fout"] = np.concatenate(massa_fout) / 100
     getrokken = pd.DataFrame({
         "id": getr_ids,
         "bedrag": np.concatenate(getr_bedragen) / 100,
@@ -343,6 +485,7 @@ def genereer_voorbeeld_stapp(
         "resultaat": resultaat,
         "instellingen": instellingen,
         "seed": seed,
+        "variant": variant,
     }
 
 
@@ -373,12 +516,18 @@ def voorbeeld_samenvatting(voorbeeld: dict) -> dict:
     return {
         "uitleg": (
             "Fictief voorbeeld van auditstat. massa.csv: alle posten van de "
-            "massa. getrokken.csv: de getrokken en geevalueerde posten, "
+            "massa (bij variant 'gelijk' met een foutbedrag per post, en dan "
+            "zonder getrokken.csv: Stapp trekt zelf). getrokken.csv (variant "
+            "'gespreid'): de getrokken en geevalueerde posten, "
             "inclusief alle posten van het hoogstratum. Bedragen in euro, "
             "';' als scheidingsteken en ',' als decimaalteken. Het stratum "
-            "is af te lezen aan het voorvoegsel van de id."
+            "is af te lezen aan het voorvoegsel van de id. Variant 'gelijk': alle "
+            "getrokken laagposten hebben dezelfde taint en elk hoogstratum is "
+            "een enkele post; variant 'gespreid': enkele foute posten met "
+            "verschillende taints en meerdere hoogposten."
         ),
         "seed": voorbeeld["seed"],
+        "variant": voorbeeld["variant"],
         "instellingen": voorbeeld["instellingen"],
         "aantal_posten_massa": int(len(voorbeeld["massa"])),
         "aantal_posten_getrokken": int(len(voorbeeld["getrokken"])),
@@ -396,7 +545,8 @@ def maak_voorbeeld_zip(voorbeeld: dict, pdf: bytes | None = None) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("massa.csv", _csv(voorbeeld["massa"]))
-        z.writestr("getrokken.csv", _csv(voorbeeld["getrokken"]))
+        if "bedrag_fout" not in voorbeeld["massa"].columns:
+            z.writestr("getrokken.csv", _csv(voorbeeld["getrokken"]))
         z.writestr(
             "voorbeeld.json",
             json.dumps(voorbeeld_samenvatting(voorbeeld), indent=2, ensure_ascii=False),
@@ -424,7 +574,9 @@ def maak_invoertabel_uit_parameters(
     eerste stratum is het grootst). Per stratum is ``n_laag`` gelijk aan
     ``n_per_stratum`` en ``k_laag = n_laag * foutfractie``. Een
     ``aandeel_hoog`` van de waarde van elk stratum is hoogstratum, waarvan
-    ``fout_hoog_aandeel`` fout is. Waarden worden op hele euro's afgerond
+    ``fout_hoog_aandeel`` fout is; dat aandeel wordt zo nodig verhoogd tot
+    tweemaal ``waarde / (n + 1)``, zodat de hoogpost groter is dan het
+    steekproefinterval. Waarden worden op hele euro's afgerond
     (de laatste cent-afronding gebeurt bij het genereren van het voorbeeld).
     """
     if not 1 <= int(aantal_strata) <= 10 or int(aantal_strata) != aantal_strata:
@@ -447,6 +599,16 @@ def maak_invoertabel_uit_parameters(
     gewichten = np.array([1 / (i + 1) for i in range(int(aantal_strata))])
     waarden = np.round(waarde_totaal * gewichten / gewichten.sum())
     waarde_hoog = np.round(waarden * aandeel_hoog)
+    # De hoogpost moet groter zijn dan het steekproefinterval van het
+    # laagstratum, (waarden - hoog) / n; anders valt hij daarin.
+    if aandeel_hoog > 0:
+        minimum = np.round(2 * waarden / (n_per_stratum + 1))
+        waarde_hoog = np.maximum(waarde_hoog, minimum)
+        if (waarde_hoog >= waarden).any():
+            raise ValueError(
+                "n per stratum is te klein voor een hoogstratum dat groter is "
+                "dan het steekproefinterval."
+            )
     waarde_laag = waarden - waarde_hoog
     fout_hoog = np.round(waarde_hoog * fout_hoog_aandeel)
     pop = waarde_laag + waarde_hoog
@@ -538,6 +700,7 @@ def genereer_voorbeeldreeks(
     seed: int = 1,
     maak_pdf=None,
     voortgang=None,
+    variant: str = "gelijk",
 ) -> bytes:
     """Maak per rij van ``parametersets`` een voorbeeld en lever een zip.
 
@@ -572,7 +735,7 @@ def genereer_voorbeeldreeks(
                     str(rij["car"]),
                 )
                 v = genereer_voorbeeld_stapp(
-                    invoer, instellingen=instellingen, seed=seed + i
+                    invoer, instellingen=instellingen, seed=seed + i, variant=variant
                 )
                 pdf = maak_pdf(v["resultaat"], v["instellingen"]) if maak_pdf else None
             except ValueError as e:
@@ -586,6 +749,7 @@ def genereer_voorbeeldreeks(
                 {
                     "voorbeeld": f"voorbeeld_{i:02d}",
                     "seed": seed + i,
+                    "variant": variant,
                     **{k: rij[k] for k in PARAMETERKOLOMMEN},
                     "posten_massa": len(v["massa"]),
                     "posten_getrokken": len(v["getrokken"]),
