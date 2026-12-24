@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape
 
 import pandas as pd
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
 
@@ -270,12 +271,20 @@ def maak_projectie_rapport_pdf(
         ),
     ]
 
+    stijlen["scenario"] = ParagraphStyle(
+        "scenario",
+        parent=stijlen["kop2"],
+        fontSize=13,
+        leading=16,
+        spaceBefore=6,
+        spaceAfter=0,
+    )
     onderdelen.append(Paragraph("Kanskrommen per scenario", stijlen["kop1"]))
     for scenario in _SCENARIOS:
         tekst = scenario_label(scenario, kwantiel)
         onderdelen.append(
             KeepTogether([
-                Paragraph(f"Scenario: {escape(tekst)}", stijlen["klein"]),
+                Paragraph(f"Scenario: {escape(tekst)}", stijlen["scenario"]),
                 _figuur_als_afbeelding(
                     res["evaluaties"][scenario],
                     breedte,

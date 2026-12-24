@@ -224,7 +224,10 @@ def plot_kanskromme(
 
     # --- NIEUW: Opmaak Titels ---
     fig.suptitle(
-        "kanskromme van de geprojecteerde fout", fontweight="bold", fontsize=14
+        "kanskromme van de geprojecteerde fout",
+        fontweight="normal",
+        fontsize=11,
+        color="#777777",
     )
 
     # --- NIEUW: Schaal X-as ---
