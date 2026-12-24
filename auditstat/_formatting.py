@@ -6,7 +6,33 @@ Engelse/Amerikaanse notatie die matplotlib standaard gebruikt voor
 astabels, legenda's en titels.
 """
 
+import math
+import re
+
 import matplotlib.pyplot as plt
+
+# Strikte NL-notatie: punt alleen als duizendtalscheiding (groepen van precies
+# drie cijfers), komma als decimaalteken. "0.5" en "1.25" zijn dus ongeldig.
+_NL_GETAL_STRIKT = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d*)(,\d+)?")
+
+
+def parse_nl(waarde):
+    """Parseer een getal in strikte NL-notatie naar een float, anders None.
+
+    Getallen (int/float) gaan ongewijzigd door; None, NaN, een lege tekst en
+    een tekst die niet in NL-notatie staat geven None. Een voorvoegsel "€" is
+    toegestaan. Let op: "1.000" wordt gelezen als duizend.
+    """
+    if waarde is None:
+        return None
+    if isinstance(waarde, (int, float)):
+        return None if math.isnan(waarde) else float(waarde)
+    tekst = str(waarde).strip()
+    if tekst.startswith("€"):
+        tekst = tekst.lstrip("€").strip()
+    if tekst in ("", "-", ",", "-,") or not _NL_GETAL_STRIKT.fullmatch(tekst):
+        return None
+    return float(tekst.replace(".", "").replace(",", "."))
 
 
 def nl_getal(x, decimalen=2):

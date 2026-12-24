@@ -62,6 +62,9 @@ _maak_mathtext_threadveilig()
 with _import_slot():
     for _poging in (1, 2):
         try:
+            from auditstat._formatting import (  # pyrefly: ignore[missing-import]
+                parse_nl,
+            )
             from auditstat.geldsteek_gestratificeerd.evalueer_geldsteek_gestratificeerd import (  # pyrefly: ignore[missing-import]
                 evalueer_geldsteek_gestratificeerd,
             )
@@ -407,22 +410,7 @@ def _nl(getal: float, decimalen: int = 4) -> str:
     return fmt.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def _parse_nl(waarde) -> float | None:
-    """Parseer een Nederlandstalige getalstring naar een float voor berekeningen."""
-    if waarde is None:
-        return None
-    if isinstance(waarde, (int, float)):
-        return float(waarde) if not pd.isna(waarde) else None
-    tekst = str(waarde).strip()
-    if tekst == "":
-        return None
-    if tekst.startswith("€"):
-        tekst = tekst.lstrip("€").strip()
-    tekst = tekst.replace(".", "").replace(",", ".")
-    try:
-        return float(tekst)
-    except ValueError:
-        return None
+_parse_nl = parse_nl
 
 
 # Sleutel voor "alle posten samen" in het postenbestand van de hele SSO.
@@ -2841,7 +2829,7 @@ with tab_eval:
                 key="strat_gran_text",
             )
             strat_gran_raw = _parse_nl(strat_gran_text)
-            strat_gran = int(strat_gran_raw) if strat_gran_raw is not None else 10000
+            strat_gran = int(strat_gran_raw) if strat_gran_raw is not None else 0
 
             strat_knop = st.button("bereken evaluatie", type="primary", key="run_strat")
             _toon_strata_csv("evaluatie")
@@ -3131,7 +3119,7 @@ with tab_plan:
             key="plan_gran_text",
         )
         plan_gran_raw = _parse_nl(plan_gran_text)
-        plan_gran = int(plan_gran_raw) if plan_gran_raw is not None else 10000
+        plan_gran = int(plan_gran_raw) if plan_gran_raw is not None else 0
 
         # Gebruik een selectie-schuifbalk om de live-vertraging direct te tonen met komma-notatie.
         plan_vertraging = st.select_slider(
