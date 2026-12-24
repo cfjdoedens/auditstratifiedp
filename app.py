@@ -2212,9 +2212,7 @@ def _toon_proj_resultaat(res: dict) -> None:
         f"het aandeel van de nog te beoordelen posten ({_nl(res['aandeel_rest'], 2)}); "
         f"de verschuiving is \u20ac {_nl(res['verschuiving_pessimistisch'], 2)}. "
         "De spreiding is altijd die van de Beta-verdeling, ook bij het "
-        "Poisson-model. De vorm van de verdeling verandert niet; bij een hogere "
-        "foutfractie is de spreiding in werkelijkheid iets groter, dus de "
-        "werkelijke grens kan iets hoger liggen. Het is een scenario en geen "
+        "Poisson-model. Het is een stresstest (wat als het tegenvalt) en geen "
         "kans. De extra foutloze posten van het HARo tellen mee in de berekening."
     )
     st.markdown("#### per stratum")

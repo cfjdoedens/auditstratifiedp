@@ -109,11 +109,8 @@ def projecteer_geldsteek_gestratificeerd(
       posten, want de al beoordeelde posten liggen vast. Het is één
       gezamenlijk kwantiel (geen kwantiel per stratum) en er hoeft geen fout
       over de strata te worden verdeeld. De spreiding is altijd die van de
-      Beta-verdeling (binomiaal), ook als ``model`` ``"poisson"`` is, en de
-      vorm van de verdeling verandert niet door de verschuiving, terwijl de
-      spreiding in werkelijkheid bij een hogere foutfractie iets groter is. Het
-      scenario kan dus iets te optimistisch zijn. Het is een scenario en geen
-      kans.
+      Beta-verdeling (binomiaal), ook als ``model`` ``"poisson"`` is. Het is
+      een stresstest (wat als het tegenvalt) en geen kans.
 
     De HARo-correctie voor lagere risico's (ihr, ibr, car) werkt zoals in
     ``evalueer_geldsteek_gestratificeerd``: extra foutloze posten tellen mee in

@@ -226,10 +226,8 @@ def maak_projectie_rapport_pdf(
             "met het aandeel van de nog te beoordelen posten "
             f"({_nl(float(res['aandeel_rest']), 2)}); de verschuiving is euro "
             f"{_nl(float(res['verschuiving_pessimistisch']), 2)}. De spreiding is "
-            "altijd die van de Beta-verdeling, ook bij het Poisson-model. De vorm "
-            "van de verdeling verandert niet; bij een hogere foutfractie is de "
-            "spreiding in werkelijkheid iets groter, dus de werkelijke grens kan "
-            "iets hoger liggen. Het is een scenario en geen kans. De extra "
+            "altijd die van de Beta-verdeling, ook bij het Poisson-model. Het is een "
+            "stresstest (wat als het tegenvalt) en geen kans. De extra "
             "foutloze posten van het HARo tellen mee in de berekening.",
             stijlen["klein"],
         ),
