@@ -11,6 +11,7 @@ import io
 from xml.sax.saxutils import escape
 
 import pandas as pd
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
@@ -274,8 +275,9 @@ def maak_projectie_rapport_pdf(
     stijlen["scenario"] = ParagraphStyle(
         "scenario",
         parent=stijlen["kop2"],
-        fontSize=13,
-        leading=16,
+        fontSize=10.5,
+        leading=13,
+        textColor=colors.HexColor("#444444"),
         spaceBefore=6,
         spaceAfter=0,
     )
