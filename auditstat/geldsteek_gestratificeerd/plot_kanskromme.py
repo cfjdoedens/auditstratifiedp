@@ -49,7 +49,15 @@ def _gekleurde_subtitel(
     return teksten
 
 
-def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
+_KLEUR_MATERIALITEIT = "red"
+_KLEUR_MAXIMALE_FOUT = "#d35400"
+
+
+def plot_kanskromme(
+    res: dict,
+    toon_waarden: bool = False,
+    materialiteit_geld: float | None = None,
+) -> plt.Figure:
     """Teken de kanskromme van de evaluatie.
 
     Parameters
@@ -57,7 +65,10 @@ def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
     res:
         Het resultaatobject uit ``evalueer_geldsteek_gestratificeerd``.
     toon_waarden:
-        Zet bij de blauwe en rode lijn een tekstlabel met het bedrag in euro's.
+        Zet bij de blauwe en oranje lijn een tekstlabel met het bedrag in euro's.
+    materialiteit_geld:
+        Optioneel. Totale materialiteit in euro's; wordt als doorgetrokken rode lijn
+        (een barrière) met label getekend, zodat te zien is hoeveel van de kansmassa erboven ligt.
 
     Returns
     -------
@@ -105,8 +116,8 @@ def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
     kleuren = {
         lbl_binnen: "#2980b9",
         lbl_buiten: "#aed6f1",
-        lbl_onm_min: "#e74c3c",
-        lbl_onm_max: "#e67e22",
+        lbl_onm_min: "#bdc3c7",
+        lbl_onm_max: "#7f8c8d",
     }
 
     def gebied_van(x):
@@ -144,7 +155,33 @@ def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
 
     # Verticale referentielijnen.
     ax.axvline(mode_val, color="blue", linestyle="--", linewidth=1)
-    ax.axvline(max_val, color="red", linestyle="--", linewidth=1)
+    ax.axvline(max_val, color="#e67e22", linestyle="--", linewidth=1.6)
+
+    if materialiteit_geld is not None:
+        ax.axvline(
+            materialiteit_geld, color=_KLEUR_MATERIALITEIT, linestyle="-", linewidth=1.5
+        )
+        # Label links van de lijn als de materialiteit onder de maximale fout ligt,
+        # anders rechts, zodat het niet over de oranje lijn en het label daarvan valt.
+        links = materialiteit_geld <= max_val
+        ax.annotate(
+            f"materialiteit\n\u20ac\u00a0{nl_getal(materialiteit_geld, 0)}",
+            xy=(materialiteit_geld, 0.70),
+            xycoords=ax.get_xaxis_transform(),
+            xytext=(-6 if links else 6, 0),
+            textcoords="offset points",
+            ha="right" if links else "left",
+            va="center",
+            fontsize=10,
+            color=_KLEUR_MATERIALITEIT,
+            fontweight="bold",
+            bbox={
+                "boxstyle": "round,pad=0.25",
+                "fc": "white",
+                "ec": "none",
+                "alpha": 0.85,
+            },
+        )
 
     if toon_waarden:
         ymax = float(np.max(y_dichtheid)) if len(y_dichtheid) else 1.0
@@ -171,7 +208,7 @@ def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
             ha="left",
             va="center",
             fontsize=10,
-            color="red",
+            color=_KLEUR_MAXIMALE_FOUT,
             fontweight="bold",
             bbox=kader,
         )
@@ -196,6 +233,8 @@ def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
     x_lim_max = min(max_val * 2.5, totaal_geld)
     if x_lim_max <= 0:
         x_lim_max = totaal_geld if totaal_geld > 0 else 1.0
+    if materialiteit_geld is not None:
+        x_lim_max = max(x_lim_max, min(materialiteit_geld * 1.3, totaal_geld))
     ax.set_xlim(0, x_lim_max)
 
     ax.grid(axis="x", linestyle=":", alpha=0.4)
@@ -221,16 +260,20 @@ def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
     fig.tight_layout()
     fig.subplots_adjust(top=0.88)
 
-    # Subtitel: "blauwe lijn"/"rode lijn" in de bijpassende kleur, zodat de tekst
+    # Subtitel: "blauwe lijn"/"oranje lijn" in de bijpassende kleur, zodat de tekst
     # overeenkomt met wat ze beschrijft (zie _gekleurde_subtitel hierboven).
-    _gekleurde_subtitel(
-        ax,
-        [
-            ("blauwe lijn", "blue"),
-            (" = meest waarschijnlijke fout   |   ", "#2c3e50"),
-            ("rode lijn", "red"),
-            (f" = maximale fout ({zekerheid_pct:.0f}% zekerheid)", "#2c3e50"),
-        ],
-    )
+    segmenten = [
+        ("blauwe lijn", "blue"),
+        (" = meest waarschijnlijke fout   |   ", "#2c3e50"),
+        ("oranje lijn", _KLEUR_MAXIMALE_FOUT),
+        (f" = maximale fout ({zekerheid_pct:.0f}% zekerheid)", "#2c3e50"),
+    ]
+    if materialiteit_geld is not None:
+        segmenten += [
+            ("   |   ", "#2c3e50"),
+            ("rode lijn", _KLEUR_MATERIALITEIT),
+            (" = materialiteit", "#2c3e50"),
+        ]
+    _gekleurde_subtitel(ax, segmenten)
 
     return fig

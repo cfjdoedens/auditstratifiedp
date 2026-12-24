@@ -22,7 +22,9 @@ import pandas as pd
 from scipy.stats import beta
 
 from auditstat._formatting import nl_getal, nl_tick_formatter
-from auditstat.stratified.eval_stratified import eval_stratified
+from auditstat.geldsteek_gestratificeerd.evalueer_geldsteek_gestratificeerd import (
+    evalueer_geldsteek_gestratificeerd,
+)
 
 plt.rcParams.update({
     "figure.dpi": 110,
@@ -30,7 +32,9 @@ plt.rcParams.update({
     "axes.spines.right": False,
     "font.size": 10,
 })
-BLAUW, ROOD, GRIJS, GROEN = "#1f5fa8", "#c0392b", "#8c8c8c", "#2e8b57"
+BLAUW, ROOD, ORANJE, GRIJS, GROEN = (
+    "#1f5fa8", "#c0392b", "#e67e22", "#8c8c8c", "#2e8b57"
+)
 
 
 def procent_as(ax, decimalen=1):
@@ -79,9 +83,9 @@ De meest waarschijnlijke foutfractie is te vinden als de verticale lijn die door
 
 ```{python}
 #| label: fig-kanskromme
-#| fig-cap: "Kanskromme van de foutfractie voor één steekproef: 100 getrokken posten, waarin 2 fouten zijn gevonden. De blauwe lijn is de meest waarschijnlijke foutfractie, de rode lijn de maximale foutfractie bij 95% zekerheid (95% van het oppervlak ligt links van de rode lijn, in lichtblauw)."
-#| fig-alt: "Kanskromme met een piek bij 2 procent en een rode lijn bij ongeveer 6 procent."
-res1 = eval_stratified(
+#| fig-cap: "Kanskromme van de foutfractie voor één steekproef: 100 getrokken posten, waarin 2 fouten zijn gevonden. De blauwe lijn is de meest waarschijnlijke foutfractie, de oranje lijn de maximale foutfractie bij 95% zekerheid (95% van het oppervlak ligt links van de oranje lijn, in lichtblauw)."
+#| fig-alt: "Kanskromme met een piek bij 2 procent en een oranje lijn bij ongeveer 6 procent."
+res1 = evalueer_geldsteek_gestratificeerd(
     pd.DataFrame([stratum("massa", 1_000_000, 100, 2)]), vergelijk=False
 )
 x = res1["kanskromme"]["x"]
@@ -95,7 +99,7 @@ ax.plot(x[zicht], y[zicht], color="black", lw=1.5)
 links = zicht & (x <= maxfout)
 ax.fill_between(x[links], y[links], color=BLAUW, alpha=0.15)
 ax.axvline(modus, color=BLAUW, lw=1.5)
-ax.axvline(maxfout, color=ROOD, lw=1.5)
+ax.axvline(maxfout, color=ORANJE, lw=1.5)
 ax.set_ylim(0, y[zicht].max() * 1.3)
 ax.text(
     modus,
@@ -109,7 +113,7 @@ ax.text(
     maxfout,
     ax.get_ylim()[1] * 0.97,
     "  maximale fout (95%)\n  " + nl_getal(maxfout * 100, 1) + "%",
-    color=ROOD,
+    color=ORANJE,
     va="top",
     ha="left",
 )
@@ -170,15 +174,15 @@ Telt men deze kansen van links naar rechts op, dan krijgt men de kans dat de tot
 ```{python}
 #| label: fig-voorbeeld-opgeteld
 #| fig-cap: "Dezelfde kansen opgeteld: de kans dat de totale fout hoogstens een bepaald bedrag is. Bij €100 is die 94%, nog onder de 95%, dus de maximale fout bij 95% zekerheid is €150."
-#| fig-alt: "Trapfunctie van de opgetelde kans: 56% bij €0, 70% bij €50, 94% bij €100 en 100% bij €150, met een rode lijn bij 95% zekerheid en bij €150."
+#| fig-alt: "Trapfunctie van de opgetelde kans: 56% bij €0, 70% bij €50, 94% bij €100 en 100% bij €150, met een oranje lijn bij 95% zekerheid en bij €150."
 fig, ax = plt.subplots(figsize=(7, 3.4))
 ax.step(np.append(bedragen, 175), np.append(opgeteld, 1.0), where="post", color="black")
-ax.axhline(0.95, color=ROOD, lw=1.2, ls="--")
-ax.text(-30, 0.96, "95% zekerheid", color=ROOD, va="bottom")
+ax.axhline(0.95, color=ORANJE, lw=1.2, ls="--")
+ax.text(-30, 0.96, "95% zekerheid", color=ORANJE, va="bottom")
 for midden, c in zip([25, 75, 125], opgeteld[:3]):
     ax.text(midden, c - 0.08, f"{round(c * 100)}%", ha="center")
 ax.text(165, 1.03, "100%", ha="center")
-ax.axvline(150, color=ROOD, lw=1.5)
+ax.axvline(150, color=ORANJE, lw=1.5)
 ax.set_xlim(-35, 185)
 ax.set_ylim(0, 1.1)
 ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{round(v * 100)}%"))
@@ -194,13 +198,13 @@ Tot slot wordt het totale foutbedrag gedeeld door de totale waarde van de sameng
 
 ```{python}
 #| label: fig-convolutie
-#| fig-cap: "Twee massa's en hun gezamenlijke kanskromme, alle in euro's. Massa A (waarde €600.000; 60 posten getrokken, 1 fout) en massa B (waarde €400.000; 40 posten getrokken, 0 fouten) hebben elk een eigen kanskromme. De onderste kromme is het resultaat van het convolueren: de kans op elk totaal foutbedrag. De rode lijn is de maximale fout bij 95% zekerheid."
-#| fig-alt: "Drie kanskrommen onder elkaar: massa A, massa B en het totaal, met een rode lijn bij de maximale fout van het totaal."
+#| fig-cap: "Twee massa's en hun gezamenlijke kanskromme, alle in euro's. Massa A (waarde €600.000; 60 posten getrokken, 1 fout) en massa B (waarde €400.000; 40 posten getrokken, 0 fouten) hebben elk een eigen kanskromme. De onderste kromme is het resultaat van het convolueren: de kans op elk totaal foutbedrag. De oranje lijn is de maximale fout bij 95% zekerheid."
+#| fig-alt: "Drie kanskrommen onder elkaar: massa A, massa B en het totaal, met een oranje lijn bij de maximale fout van het totaal."
 steek = pd.DataFrame([
     stratum("A", 600_000, 60, 1),
     stratum("B", 400_000, 40, 0),
 ])
-res2 = eval_stratified(steek, vergelijk=False)
+res2 = evalueer_geldsteek_gestratificeerd(steek, vergelijk=False)
 totaal = res2["populatie_totaal"]
 
 fig, assen = plt.subplots(3, 1, figsize=(7, 6.2), sharex=True)
@@ -219,10 +223,10 @@ zicht = ex <= xmax
 ax.plot(ex[zicht], ey[zicht], color="black")
 links = zicht & (ex <= res2["max_fout_convolutie_geld"])
 ax.fill_between(ex[links], ey[links], color=BLAUW, alpha=0.12)
-ax.axvline(res2["max_fout_convolutie_geld"], color=ROOD, lw=1.5)
+ax.axvline(res2["max_fout_convolutie_geld"], color=ORANJE, lw=1.5)
 ax.text(res2["max_fout_convolutie_geld"], ax.get_ylim()[1] * 0.95,
         " maximale fout (95%)\n €" + nl_getal(res2["max_fout_convolutie_geld"], 0),
-        color=ROOD, va="top")
+        color=ORANJE, va="top")
 ax.set_title("A en B samen", loc="left", fontsize=10)
 ax.set_yticks([])
 euro_as(ax)
@@ -255,7 +259,7 @@ resultaten = {}
 rijen = []
 for label, methode, gran in instellingen:
     t0 = time.perf_counter()
-    r = eval_stratified(steek, methode=methode, granulariteit=gran, vergelijk=False)
+    r = evalueer_geldsteek_gestratificeerd(steek, methode=methode, granulariteit=gran, vergelijk=False)
     duur = time.perf_counter() - t0
     resultaten[label] = r
     rijen.append({
@@ -314,7 +318,7 @@ exact = beta.ppf(0.95, 3, 99)
 aantallen = [1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000]
 afwijking = []
 for g in aantallen:
-    r = eval_stratified(
+    r = evalueer_geldsteek_gestratificeerd(
         pd.DataFrame([stratum("massa", 1_000_000, 100, 2)]),
         granulariteit=g, vergelijk=False,
     )

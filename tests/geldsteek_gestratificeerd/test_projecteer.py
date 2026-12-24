@@ -229,3 +229,35 @@ def test_aandeel_rest_is_bij_een_stratum_n_rest_over_n_laag(df):
     een = df.iloc[:1]
     res = _project(een)
     assert res["aandeel_rest"] == pytest.approx(300 / 400)
+
+
+def test_kanskromme_toont_materialiteitslijn():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from auditstat.geldsteek_gestratificeerd.plot_kanskromme import plot_kanskromme
+
+    steekproeven = pd.DataFrame({
+        "naam": ["A"],
+        "waarde_laag": [1_000_000.0],
+        "n_laag": [100],
+        "n_tot_nu": [50],
+        "k_tot_nu": [1],
+    })
+    res = projecteer_geldsteek_gestratificeerd(steekproeven)
+    mat = res["materialiteit_geld"]
+    zonder = plot_kanskromme(res["evaluaties"]["verwacht"], toon_waarden=True)
+    met = plot_kanskromme(
+        res["evaluaties"]["verwacht"], toon_waarden=True, materialiteit_geld=mat
+    )
+    try:
+        lijnen_zonder = len(zonder.axes[0].lines)
+        lijnen_met = met.axes[0].lines
+        assert len(lijnen_met) == lijnen_zonder + 1
+        assert any(abs(lijn.get_xdata()[0] - mat) < 1e-6 for lijn in lijnen_met)
+        assert any("materialiteit" in t.get_text() for t in met.axes[0].texts)
+    finally:
+        plt.close(zonder)
+        plt.close(met)

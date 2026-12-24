@@ -277,7 +277,10 @@ def maak_projectie_rapport_pdf(
             KeepTogether([
                 Paragraph(f"Scenario: {escape(tekst)}", stijlen["klein"]),
                 _figuur_als_afbeelding(
-                    res["evaluaties"][scenario], breedte, toon_waarden=True
+                    res["evaluaties"][scenario],
+                    breedte,
+                    toon_waarden=True,
+                    materialiteit_geld=materialiteit_geld,
                 ),
                 Spacer(1, 8),
             ])

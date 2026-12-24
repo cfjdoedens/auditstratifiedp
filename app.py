@@ -2038,9 +2038,15 @@ with tab_enkel:
                         )
 
 # Configureer het tredje tabblad voor de evaluatie van getrokken gestratificeerde steekproeven.
-def _toon_kanskromme_eval(res: dict, toon_waarden: bool = False) -> None:
+def _toon_kanskromme_eval(
+    res: dict,
+    toon_waarden: bool = False,
+    materialiteit_geld: float | None = None,
+) -> None:
     """Toon de kanskromme van een evaluatieresultaat met gecentreerde titel."""
-    fig = plot_kanskromme(res, toon_waarden=toon_waarden)
+    fig = plot_kanskromme(
+        res, toon_waarden=toon_waarden, materialiteit_geld=materialiteit_geld
+    )
 
     # Haal de weergavetitel op uit de figuur als deze bestaat, en wis deze daarna uit de figuur om overlapping te voorkomen.
     plot_titel = "Kanskromme van de geprojecteerde fout"
@@ -2233,7 +2239,11 @@ def _toon_proj_resultaat(res: dict) -> None:
         key="proj_scenario",
     )
     try:
-        _toon_kanskromme_eval(res["evaluaties"][scenario], toon_waarden=True)
+        _toon_kanskromme_eval(
+            res["evaluaties"][scenario],
+            toon_waarden=True,
+            materialiteit_geld=float(res["materialiteit_geld"]),
+        )
     except Exception as e:
         st.error(f"Fout bij het weergeven van de resultaten: {e}")
     _toon_proj_rapport(res)
