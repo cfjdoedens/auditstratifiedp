@@ -1757,7 +1757,19 @@ def _meld_postenbestand_fout(tekst):
 
 
 # Bouw de hoofdnavigatie van de applicatie op met vier functionele tabbladen.
-st.title("auditstat")
+_kol_titel, _kol_verantwoording, _ = st.columns([1, 1, 6], vertical_alignment="bottom")
+_kol_titel.title("auditstat")
+# De tekst staat in verantwoording_auditstat.qmd, zodat die als gewoon
+# Quarto-document te bewerken is.
+with _kol_verantwoording.popover("verantwoording"):
+    try:
+        st.markdown(
+            (Path(__file__).parent / "verantwoording_auditstat.qmd").read_text(
+                encoding="utf-8"
+            )
+        )
+    except OSError:
+        st.warning("Het bestand verantwoording_auditstat.qmd is niet gevonden.")
 
 (
     tab_nnz,
@@ -2037,9 +2049,9 @@ with tab_enkel:
                         )
 
 # Configureer het tredje tabblad voor de evaluatie van getrokken gestratificeerde steekproeven.
-def _toon_kanskromme_eval(res: dict) -> None:
+def _toon_kanskromme_eval(res: dict, toon_waarden: bool = False) -> None:
     """Toon de kanskromme van een evaluatieresultaat met gecentreerde titel."""
-    fig = plot_kanskromme(res)
+    fig = plot_kanskromme(res, toon_waarden=toon_waarden)
 
     # Haal de weergavetitel op uit de figuur als deze bestaat, en wis deze daarna uit de figuur om overlapping te voorkomen.
     plot_titel = "Kanskromme van de geprojecteerde fout"
@@ -2217,7 +2229,7 @@ def _toon_proj_resultaat(res: dict) -> None:
         key="proj_scenario",
     )
     try:
-        _toon_kanskromme_eval(res["evaluaties"][scenario])
+        _toon_kanskromme_eval(res["evaluaties"][scenario], toon_waarden=True)
     except Exception as e:
         st.error(f"Fout bij het weergeven van de resultaten: {e}")
     _toon_proj_rapport(res)
@@ -2499,7 +2511,18 @@ def _toon_stapp_reeks() -> None:
 
 def _toon_stapp_voorbeeld() -> None:
     """Modus 'testvoorbeeld voor Stapp': massa, getrokken posten en rapport."""
-    st.subheader("testvoorbeeld voor Stapp")
+    _kol_kop, _kol_uitleg, _ = st.columns([3, 1, 4], vertical_alignment="bottom")
+    _kol_kop.subheader("testvoorbeeld voor Stapp")
+    # De tekst staat in uitleg_stapp_voorbeeld.qmd (gewoon te bewerken).
+    with _kol_uitleg.popover("uitleg"):
+        try:
+            st.markdown(
+                (Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd").read_text(
+                    encoding="utf-8"
+                )
+            )
+        except OSError:
+            st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
     st.caption(
         "Maakt een fictief voorbeeld voor Stapp: een massabestand (id, bedrag; "
         "bij variant gelijk ook bedrag_fout per post, want Stapp trekt zelf; "
@@ -2897,7 +2920,7 @@ with tab_eval:
                 elif st.session_state.eval_res is not None:
                     res = st.session_state.eval_res
                     try:
-                        _toon_kanskromme_eval(res)
+                        _toon_kanskromme_eval(res, toon_waarden=True)
 
                         st.table(
                             pd.DataFrame({

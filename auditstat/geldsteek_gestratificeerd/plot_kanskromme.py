@@ -49,13 +49,15 @@ def _gekleurde_subtitel(
     return teksten
 
 
-def plot_kanskromme(res: dict) -> plt.Figure:
+def plot_kanskromme(res: dict, toon_waarden: bool = False) -> plt.Figure:
     """Teken de kanskromme van de evaluatie.
 
     Parameters
     ----------
     res:
         Het resultaatobject uit ``evalueer_geldsteek_gestratificeerd``.
+    toon_waarden:
+        Zet bij de blauwe en rode lijn een tekstlabel met het bedrag in euro's.
 
     Returns
     -------
@@ -143,6 +145,36 @@ def plot_kanskromme(res: dict) -> plt.Figure:
     # Verticale referentielijnen.
     ax.axvline(mode_val, color="blue", linestyle="--", linewidth=1)
     ax.axvline(max_val, color="red", linestyle="--", linewidth=1)
+
+    if toon_waarden:
+        ymax = float(np.max(y_dichtheid)) if len(y_dichtheid) else 1.0
+        kader = {"boxstyle": "round,pad=0.25", "fc": "white", "ec": "none", "alpha": 0.85}
+        ax.annotate(
+            f"meest waarschijnlijke fout\n\u20ac\u00a0{nl_getal(mode_val, 0)}",
+            xy=(mode_val, ymax * 1.15),
+            xytext=(6, 0),
+            textcoords="offset points",
+            ha="left",
+            va="center",
+            fontsize=10,
+            color="blue",
+            fontweight="bold",
+            bbox=kader,
+        )
+        ax.set_ylim(0, ymax * 1.3)
+        ax.annotate(
+            f"maximale fout ({zekerheid_pct:.0f}% zekerheid)\n"
+            f"\u20ac\u00a0{nl_getal(max_val, 0)}",
+            xy=(max_val, ymax * 0.55),
+            xytext=(6, 0),
+            textcoords="offset points",
+            ha="left",
+            va="center",
+            fontsize=10,
+            color="red",
+            fontweight="bold",
+            bbox=kader,
+        )
 
     # Opmaak.
     def nl_format(x, _pos=None):

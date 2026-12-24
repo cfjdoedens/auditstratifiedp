@@ -1,0 +1,269 @@
+## Testvoorbeeld(en) voor Stapp
+
+### Stapp
+
+Stapp, of ST\@PP, (Steekproef APPlicatie), is de naam van het
+steekproefprogramma dat sinds 2026 in gebruik is
+binnen de ADR. De ADR, https://www.auditdienstrijk.nl/, is
+de Auditdienst Rijk, de auditdienst die
+de verschillende departementen van de Nederlandse rijksoverheid
+controleert. Stapp is gemaakt en wordt onderhouden door de ADR zelf.
+De ADR heeft gekozen voor een zelfontwikkeld programma
+omdat dit precieze afstemming mogelijk maakt:
+
+- afstemming op de voorschriften die gelden
+  binnen de ADR, vastgelegd in het HARo, het Handboek Auditing
+  Rijksoverheid;
+- afstemming op de wet- en regelgeving voor de ADR, zoals
+  de compatibiliteitswet, https://wetten.overheid.nl/BWBR0039429/2026-06-04/0;
+- afstemming op de auditvoorschriften voor Europese subsidies, deze
+  audits worden namelijk ook uitgevoerd door de ADR;
+- afstemming op het dossiersysteem gehanteerd door de ADR, op dit moment
+  Teammate+.
+
+Er is geen commercieel steekproefprogramma dat deze afstemming
+in de mate ondersteunt die Stapp nu biedt.
+
+### Verschil in parameters voor Stapp en auditstat
+
+Stapp begeleidt de auditor in het plannen, trekken, evalueren, en
+de dossiervorming. Alle stappen van het steekproefproces worden
+ondersteund. Daar hoort ook bij:
+
+- invoer van de massa waarop gestoken wordt;
+- trekking van posten uit de massa;
+- controle van de getrokken posten;
+- vastlegging van de gevonden fouten per post;
+- evaluatie van het resultaat in termen van onder meer de maximale foutfractie van de onderzocht geldmassa.
+
+Auditstat is een mathematisch georienteerd product dat alleen
+de evaluatie doet. Het maakt de berekening aan de hand van onder meer de
+parameters, $n$, het aantal getrokken posten, en $k$, de som
+van de gevonden foutfracties.
+
+### Behoefte aan testinvoer voor Stapp
+
+Op dit moment is er behoefte aan controle of de gestratificeerde
+evaluatie binnen Stapp goed werkt.
+In beginsel kunnen we een groot vertrouwen hebben in de gestratificeerde evaluatie
+binnen Stapp om onder meer de volgende redenen.
+
+- De Python-routine die gebruikt wordt binnen Stapp om de
+  gestratificeerde evaluatie uit te voeren is onveranderd overgenomen
+  van de gestratificeerde evaluatie binnen auditstat. Het
+  gaat om $evalueer\_geldsteek\_gestratificeerd()$ en de routines
+  die daardoor gebruikt worden. Deze routine kan worden
+  uitgevoerd aan de hand van de parameter $methode$ op basis van vier verschillende methodes.
+  Stapp gebruikt hiervan alleen de methode
+  "FFT samen".
+- Al deze methodes implementeren hetzelfde concept, namelijk
+  convolutie van kanskrommen.
+- Convolutie is een standaard wiskundige methode om dergelijke
+  krommen te combineren.
+- Binnen auditstat is  $evalueer\_geldsteek\_gestratificeerd()$ uitvoerig
+  getest. Onder meer door de uitkomsten van
+  verschillende methodes van gestratificeerd
+  evalueren met elkaar te vergelijken.
+- De routines gebruikt voor de gestratificeerde evaluatie
+  zijn slechts enkele regels Pythoncode, en gebaseerd op
+  onderliggende algemeen gebruikte Python libraries waarvan mag worden
+  aangenomen dat ze goed werken.
+
+Echter als extra controle zouden we toch graag willen zien dat ook op meer
+extern niveau Stapp en auditstat dezelfde resultaten opleveren
+bij dezelfde invoer. Een aanpak daarbij is uit te gaan van
+de invoer voor de gestratificeerde evaluatie binnen auditstat.
+De invoerparameters $n$
+en $k$ voor de gestratificeerde evaluatie binnen auditstat
+moeten dan worden vertaald naar geschikte invoer voor Stapp.
+Dat geldt ook voor de invoerparameters $waarde\_hoog$ en $fout\_hoog$.
+
+Deze functionaliteit is op deze plek in de auditstat app ingebouwd.
+
+### Wijze van trekking door Stapp
+
+Het is van belang om te weten hoe Stapp de steekproefposten trekt.
+Dit gaat als volgt.
+Al het geld van de massa wordt achter elkaar gelegd.
+Het interval wordt uitgerekend door de totale geschatte
+(of zo mogelijk bekende) massa in geld
+te delen door het aantal te trekken posten, $n$.
+
+Laat het interval $i$ centen omvatten.
+Dan wordt een waarde $r$ getrokken op [1, $i$].
+Dan wordt per interval de post getrokken waarin de $r$-de cent van dat interval
+ligt.
+
+Als het laatste interval kleiner is dan $r$ wordt daar geen post uit getrokken.
+
+### Welke informatie uit de steekproef Stapp doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$
+
+Stapp geeft per stratum door:
+
+- n, het aantal getrokken posten
+- k, de som van de fouttaints
+- ihr
+- ibr
+- car
+- waarde_laag
+- waarde_hoog
+- fout_hoog
+- materialiteit
+
+Waarde_laag bestaat uit de som van de totale massa van posten kleiner dan het interval,
+maar daar is vanaf getrokken de massa van de getrokken posten.
+Waarde_hoog is de som van de totale massa van de posten groter of gelijk aan
+het interval plus de massa van alle getrokken posten.
+Fout_hoog is de som van al het foutgeld in de getrokken posten kleiner
+dan het interval plus het foutgeld in de getrokken posten groter of gelijk
+aan het interval.
+
+### Wijze van evaluatie door Stapp
+
+De gevonden foutfracties worden in Stapp gebruikt binnen een variant van
+de Stringer-methode.
+
+Aangezien:
+
+- Stapp geen resultaten van de evaluatie doorgeeft
+  aan $evalueer\_geldsteek\_gestratificeerd()$;
+- Stapp in plaats daarvan de som van de taints,
+  de $k$ dus, doorgeeft;
+- $evalueer\_geldsteek\_gestratificeerd()$
+  de Stringer-methode _niet_ gebruikt;
+
+zal $evalueer\_geldsteek\_gestratificeerd()$ toegepast op een
+enkele steekproef zoals doorgegeven
+door Stapp meestal een iets ander resultaat afgeven dan Stapp zelf
+voor die enkele steekproef doet.
+
+Het blijkt dat ondanks dat de Stringer-methode
+als conservatief wordt gezien, de evaluatie via
+$evalueer\_geldsteek\_gestratificeerd()$ nog conservatiever is.
+Met andere woorden, $evalueer\_geldsteek\_gestratificeerd()$ schat
+de maximale foutfractie meestal hoger in dan de maximale fout
+berekent met de Stringer-methode van Stapp.
+Dit treedt vooral op bij veel gevonden kleine
+fouten.
+Dit is ook wel logisch omdat $evalueer\_geldsteek\_gestratificeerd()$
+door het optellen van de gevonden foutfracties de informatie
+over de verdeling van deze foutfracties weggooid.
+
+We zullen in de toekomst kijken hoe we
+$evalueer\_geldsteek\_gestratificeerd()$ op dit punt scherper
+kunnen maken.
+
+Op dit moment roept Stapp $evalueer\_geldsteek\_gestratificeerd()$
+aan met de parameter model = poisson.
+Een eenvoudige verbetering nu direct toe te passen,
+is daarom het aanroepen van
+$evalueer\_geldsteek\_gestratificeerd()$ met model = binomiaal,
+omdat de binomiale verdeling
+minder conservatief is dan de Poisson-verdeling.
+
+### Hoe $n$ en $k$ om te zetten naar invoer voor Stapp
+
+De gebruikerssmoel van Stapp maakt het mogelijk om direct het aantal
+te trekken posten te kiezen, dus we kunnen $n$ rechtstreeks zonder
+verdere bewerking invoeren in Stapp. Voor $k$ ligt dat moeilijker.
+
+De $k$, de totale foutfractie, kan worden ingevoerd in Stapp via gebruik van een
+invoerbestand, namelijk de massa van fictieve posten.
+In Stapp wordt uit die massa een steekproef getrokken, en worden
+de getrokken posten met de hand door de auditor voorzien van een foutfractie.
+Wij zullen daarom een invoermassa maken van fictieve posten waar we direct
+de bijbehorende fouten aan toe zullen voegen.
+
+Het invoerbestand voor Stapp geven we dan de volgende kolommen:
+
+- id;
+  Een uniek kenmerk voor die post.
+- bedrag;
+  Het geldbedrag van die post.
+- bedrag_fout;
+  Het deel in geld van $bedrag$ dat fout is bevonden.
+
+We moeten de volgende vragen beantwoorden:
+
+- hoe verdelen we de foutfracties over de posten?
+- hoe verdelen we het geld over de posten?
+- uit hoeveel posten bestaat het invoerbestand?
+- hoe groot moet de massa in totaal zijn qua geld?
+
+De antwoorden hierop:
+
+- We voegen aan alle posten dezelfde foutfractie toe. Namelijk: $k$/$n$.
+  Omdat de fout voor Stapp in eurocenten zou moeten zijn, voegen we
+  de foutfractie als bedrag in euro's toe.
+  We ronden daarbij niet af, en laten dat over aan Stapp.
+  Door alle posten dezelfde foutfractie te geven
+  zijn we onafhankelijk van wat Stapp ook doet om de totale
+  foutfractie te berekenen.
+  Merk op dat doordat alle posten dezelfde taint hebben de conservativiteit van
+  de Stringer-methode minder wordt of zelfs mogelijk helemaal
+  teniet wordt gedaan.
+  Enige punt van consideratie is dan nog dat we als we erg kleine posten
+  hebben dat we dan afrondingsverschillen kunnen krijgen, omdat
+  in beginsel de kleinste eenheid qua geld een post uit centen bestaat.
+  We kunnen dit probleem op twee manieren te lijf gaan.
+  Ten eerste we kunnen er op hopen dat Stapp bij inlezen niet afrond op centen.
+  Ten tweede kunnen we zorgen dat de posten zo groot zijn dat het afronden op
+  centen geen groot probleem veroorzaakt.
+  Dat laatste betekent zo weinig mogelijk posten en een zo groot
+  mogelijke totale geldomvang.
+  Zie verder hieronder.
+- We maken alle posten even groot. Er is in dit kader geen reden om
+  ruis in de vorm van verschillende groottes van de posten toe te voegen.
+  En het maakt
+  transparanter hoe de invoer door Stapp wordt verwerkt. En we hebben
+  minder problemen met afrondingsfouten bij posten die klein zijn.
+- Het aantal posten, $N$, moet minimaal groter zijn dan $n$.
+  Ook is het heel fijn als er heel veel posten zijn.
+  Dit om te zorgen dat
+  de massa van de posten die getrokken wordt verwaarloosbaar klein is
+  ten opzichte van de totale massa geld van alle posten samen.
+  Want $evalueer\_geldsteek\_gestratificeerd()$ rekent puur met
+  taints en houdt geen rekening met de foutbedragen en goedbedragen
+  van de getrokken posten. Daar is geen plaats voor. Echter,
+  Stapp doet dat wel.
+  Aan de andere kant is het fijn als de posten zoveel mogelijk geld
+  bevatten, zodat er geen afrondingsproblemen, zie boven,
+  optreden, dat betekent niet teveel posten.
+  Ook hebben we te maken met het praktische punt dat heel veel
+  posten tot een heel groot postenbestand dat enerzijds moet worden
+  gegenereerd voor auditstat en anderzijds moet worden ingelezen
+  en verwerkt door Stapp.
+  Een aardig compromis lijkt 20 miljoen posten.
+  Als er bijvoorbeeld 100 posten uit worden getrokken dan is dat
+  0,005 procent van de totale massa.
+- Vanwege afrondingsproblemen lijkt het het beste om met een zo groot
+  mogelijk totale geldmassa te werken. We worden in deze begrensd door
+  de machineprecisie. We hebben geen invloed op de interne representatie
+  van geld door Stapp. Ik ga er hier even vanuit dat er gebruikt
+  wordt gemaakt van Python floats. We kiezen daarom een totale geldmassa,
+  $M$, van ongeveer
+  $5*10^{13}$ ofwel $5e13$. Dat is lekker groot maar blijft gemakkelijk
+  precies tot op twee decimalen. Bij het delen door het aantal posten, $N$,
+  ronden we ter vereenvoudiging af zodat elke post een
+  geheel aantal euro's bevat.
+
+### Hoe het hoogstratum om te zetten naar invoer voor Stapp
+
+Naast de vraag hoe de $n$ en $k$ betreffende het laagstratum om te zetten
+naar invoer voor Stapp hebben we ook nog de vraag hoe
+we $waarde\_hoog$ en $fout\_hoog$ van het
+hoogstratum moeten omzetten naar invoer voor Stapp.
+
+Dat pakken we aan door 1 extra post aan de invoerposten voor het
+laagstratum toe te voegen.
+Deze post bevat als $bedrag\_fout$ geheel $fout\_hoog$
+en als $bedrag$ $waarde\_hoog$.
+
+We moeten ons er wel tegen wapenen dat die ene extra post groter is dan
+of gelijk is aan
+het interval.
+We voegen daarvoor een test toe.
+Als de post kleiner is dan het interval dan geven we een waarschuwing en
+weigeren het invoerbestand voor Stapp te maken.
+Het interval kunnen we berekenen door de totale massa te berekenen als
+de som van alle posten samen, en dit bedrag te delen door $n$.

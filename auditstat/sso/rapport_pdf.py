@@ -237,9 +237,11 @@ def _df_tabel(
     )
 
 
-def _figuur_als_afbeelding(res: dict, breedte: float) -> Image:
+def _figuur_als_afbeelding(
+    res: dict, breedte: float, toon_waarden: bool = False
+) -> Image:
     """Teken de kanskromme en geef 'm terug als reportlab-afbeelding."""
-    fig = plot_kanskromme(res)
+    fig = plot_kanskromme(res, toon_waarden=toon_waarden)
     try:
         buf = io.BytesIO()
         fig.savefig(buf, format="png", dpi=150, bbox_inches="tight")

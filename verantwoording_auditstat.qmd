@@ -1,0 +1,11 @@
+## Verantwoording auditstat
+
+Auditstat is een Python-project waar statistische algoritmes voor auditing
+worden ontwikkeld.
+Het werk wordt uitgevoerd ten dienste van de Auditdienst Rijk, ADR.
+De algoritmes die hier worden ontwikkeld zijn bedoeld om binnen de besloten
+IT-omgeving van de ADR te worden gebruikt.
+Auditstat zelf is openbaar, en verblijft op github.
+De openbaarheid maakt het mogelijk makkelijk te communiceren met andere
+partijen, zoals de academische wereld, en gebruik te maken
+van openbare gereedschappen buiten de beperkingen van de besloten IT-omgeving.

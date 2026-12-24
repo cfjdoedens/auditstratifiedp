@@ -182,7 +182,7 @@ def maak_evaluatie_rapport_pdf(
         ),
         KeepTogether([
             Paragraph("Kanskromme", stijlen["kop1"]),
-            _figuur_als_afbeelding(res, breedte),
+            _figuur_als_afbeelding(res, breedte, toon_waarden=True),
         ]),
         Spacer(1, 12),
         Paragraph(

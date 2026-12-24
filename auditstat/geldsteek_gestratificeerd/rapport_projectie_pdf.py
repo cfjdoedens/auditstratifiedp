@@ -270,7 +270,9 @@ def maak_projectie_rapport_pdf(
         onderdelen.append(
             KeepTogether([
                 Paragraph(f"Scenario: {escape(tekst)}", stijlen["klein"]),
-                _figuur_als_afbeelding(res["evaluaties"][scenario], breedte),
+                _figuur_als_afbeelding(
+                    res["evaluaties"][scenario], breedte, toon_waarden=True
+                ),
                 Spacer(1, 8),
             ])
         )

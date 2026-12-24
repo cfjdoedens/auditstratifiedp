@@ -375,7 +375,7 @@ def evalueer_geldsteek_gestratificeerd(
             axis=1,
         )
 
-    # Convolutie: FFT, FFT samen, direct, of MonteCarlo.
+    # Convolutie: FFT paarsgewijs, FFT samen, direct, of MonteCarlo.
     if methode == "FFT paarsgewijs":
         conv = convolutie_fft(
             t_uit,
