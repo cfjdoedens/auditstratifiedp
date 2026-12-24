@@ -18,6 +18,25 @@ _VERPLICHT = ("naam", "waarde_laag", "n_laag", "n_tot_nu", "k_tot_nu")
 _NAAM_SCENARIO = ("optimistisch", "verwacht", "pessimistisch")
 
 
+def scenario_label(naam: str, kwantiel: float) -> str:
+    """Weergavenaam van een scenario (de sleutels in de resultaten blijven gelijk).
+
+    ``optimistisch`` heet "geen verdere fouten", ``verwacht`` "extrapolatie" en
+    ``pessimistisch`` "voorspellend X%-kwantiel".
+    """
+    if naam == "optimistisch":
+        return "geen verdere fouten (geen fouten meer in de rest)"
+    if naam == "verwacht":
+        return "extrapolatie (waargenomen foutfractie of p_rest)"
+    if naam == "pessimistisch":
+        pct = f"{kwantiel * 100:.0f}".replace(".", ",")
+        return (
+            f"voorspellend {pct}%-kwantiel "
+            "(kwantiel van het aantal fouten in de rest)"
+        )
+    raise ValueError(f"Onbekend scenario: {naam!r}.")
+
+
 def _is_geheel(x) -> bool:
     return float(x).is_integer()
 
@@ -37,6 +56,10 @@ def _kwantiel_extra_fouten(
     if model == "binomiaal":
         x = betabinom.ppf(kwantiel, m, k + 1, n - k + 1)
     else:
+        if n <= 0:
+            # Poisson met n = 0 heeft geen proper posterior (schaal 1/n): in de
+            # limiet n -> 0 wordt het kwantiel onbegrensd, dus alle m posten fout.
+            return int(m)
         x = nbinom.ppf(kwantiel, k + 1, n / (n + m))
     return int(min(max(x, 0), m))
 
@@ -58,7 +81,12 @@ def projecteer_geldsteek_gestratificeerd(
     ``n_laag - n_tot_nu`` posten en zoekt per stratum hoeveel extra fouten er
     nog bij mogen komen voordat de maximale fout boven de materialiteit uitkomt.
 
-    Scenario's voor het aantal fouten ``k_laag`` aan het einde:
+    Scenario's voor het aantal fouten ``k_laag`` aan het einde (de sleutels
+    hieronder blijven in de resultaten; in app en rapport heten ze "geen
+    verdere fouten", "extrapolatie" en "voorspellend X%-kwantiel", zie
+    ``scenario_label``). Het voorspellende kwantiel is geen gegarandeerd slechter
+    scenario dan de extrapolatie: bij nog weinig te beoordelen posten kan het
+    kwantiel van het aantal fouten 0 zijn, en dan ligt het onder de extrapolatie.
 
     - ``optimistisch``: in de rest van de posten komt geen enkele fout meer voor.
     - ``verwacht``: de rest heeft dezelfde foutfractie als tot nu toe,

@@ -56,8 +56,8 @@ def test_rapport_is_een_pdf_met_de_hoofdonderdelen(res, invoer):
         "Kanskrommen per scenario",
         "Alfa",
         "Beta",
-        "optimistisch",
-        "pessimistisch",
+        "geen verdere fouten",
+        "voorspellend 80%-kwantiel",
     ):
         assert deel in tekst
 

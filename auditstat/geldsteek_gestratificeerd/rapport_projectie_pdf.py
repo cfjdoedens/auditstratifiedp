@@ -16,6 +16,9 @@ from reportlab.lib.units import cm
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer
 
 from auditstat._formatting import nl_getal
+from auditstat.geldsteek_gestratificeerd.projecteer_geldsteek_gestratificeerd import (
+    scenario_label,
+)
 from auditstat.sso.rapport_pdf import (
     _LETTER,
     _auditstat_versie,
@@ -25,11 +28,7 @@ from auditstat.sso.rapport_pdf import (
     _tabel,
 )
 
-_SCENARIO_LABELS = {
-    "optimistisch": "optimistisch (geen fouten meer in de rest)",
-    "verwacht": "verwacht (waargenomen foutfractie of p_rest)",
-    "pessimistisch": "pessimistisch (hoog kwantiel van de fouten in de rest)",
-}
+_SCENARIOS = ("optimistisch", "verwacht", "pessimistisch")
 
 _INVOER_KOLOMMEN = [
     "naam",
@@ -105,6 +104,7 @@ def maak_projectie_rapport_pdf(
     breedte = A4[0] - 4 * cm
 
     instel = res["invoer"]
+    kwantiel = float(instel["pessimistisch_kwantiel"])
     sam = res["samenvatting"]
     strata = res["strata"]
     materialiteit_geld = float(res["materialiteit_geld"])
@@ -126,7 +126,7 @@ def maak_projectie_rapport_pdf(
         Paragraph(
             "Dit is een projectie, geen evaluatie van de afgeronde steekproef. De "
             "scenario's zeggen hoe de uitkomst eruit kan zien, niet hoe waarschijnlijk "
-            "die is. Het verwachte scenario neemt aan dat de rest van de posten "
+            "die is. De extrapolatie neemt aan dat de rest van de posten "
             "dezelfde foutfractie heeft als het al beoordeelde deel (of de ingevulde "
             "p_rest); bij een steekproef per tranche is dat een zware aanname.",
             stijlen["klein"],
@@ -139,7 +139,7 @@ def maak_projectie_rapport_pdf(
                 ["Model", str(instel["model"])],
                 ["Granulariteit", _nl(float(instel["granulariteit"]), 0)],
                 [
-                    "Kwantiel pessimistisch scenario",
+                    "Kwantiel voorspellend scenario",
                     _nl(float(instel["pessimistisch_kwantiel"]), 4),
                 ],
                 ["Materialiteit totaal (euro)", _nl(materialiteit_geld, 2)],
@@ -201,14 +201,14 @@ def maak_projectie_rapport_pdf(
                 "Scenario",
                 "Max fout (euro)",
                 "Materialiteit (euro)",
-                "Boven materialiteit",
+                "Onder materialiteit",
             ],
             [
                 [
-                    _SCENARIO_LABELS[r.scenario],
+                    scenario_label(r.scenario, kwantiel),
                     _nl(r.max_fout_geld, 2),
                     _nl(r.materialiteit_geld, 2),
-                    "ja" if r.overschreden else "nee",
+                    "nee" if r.overschreden else "ja",
                 ]
                 for r in sam.itertuples()
             ],
@@ -217,10 +217,14 @@ def maak_projectie_rapport_pdf(
             rechts={1, 2},
         ),
         Paragraph(
-            f"Pessimistisch: per stratum het "
-            f"{_nl(float(instel['pessimistisch_kwantiel']) * 100, 0)}%-kwantiel van "
-            "het aantal fouten in de rest, onder het kansmodel met een vlakke prior. "
-            "Dat geldt per stratum; voor alle strata samen is het extremer. De extra "
+            f"Voorspellend "
+            f"{_nl(float(instel['pessimistisch_kwantiel']) * 100, 0)}%-kwantiel: "
+            "per stratum het kwantiel van het aantal fouten in de rest, onder het "
+            "kansmodel met een vlakke prior. Dat geldt per stratum; voor alle strata "
+            "samen is het extremer. Het is het kwantiel van een voorspelling en dus "
+            "geen gegarandeerd slechter scenario dan de extrapolatie: zijn er nog "
+            "weinig posten te beoordelen, dan kan het kwantiel van het aantal fouten "
+            "0 zijn en ligt de uitkomst onder die van de extrapolatie. De extra "
             "foutloze posten van het HARo tellen mee in de berekening.",
             stijlen["klein"],
         ),
@@ -228,12 +232,12 @@ def maak_projectie_rapport_pdf(
         _tabel(
             [
                 "Stratum",
-                "k optim.",
-                "k verwacht",
-                "k pessim.",
+                "k geen extra",
+                "k extrapol.",
+                "k kwantiel",
                 "Extra posten (HARo)",
                 "Max extra fouten in de rest",
-                "Marge t.o.v. verwacht",
+                "Marge t.o.v. extrapolatie",
             ],
             [
                 [
@@ -266,7 +270,8 @@ def maak_projectie_rapport_pdf(
     ]
 
     onderdelen.append(Paragraph("Kanskrommen per scenario", stijlen["kop1"]))
-    for scenario, tekst in _SCENARIO_LABELS.items():
+    for scenario in _SCENARIOS:
+        tekst = scenario_label(scenario, kwantiel)
         onderdelen.append(
             KeepTogether([
                 Paragraph(f"Scenario: {escape(tekst)}", stijlen["klein"]),

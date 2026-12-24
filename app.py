@@ -78,6 +78,7 @@ with _import_slot():
             )
             from auditstat.geldsteek_gestratificeerd.projecteer_geldsteek_gestratificeerd import (  # pyrefly: ignore[missing-import]
                 projecteer_geldsteek_gestratificeerd,
+                scenario_label,
             )
             from auditstat.geldsteek_gestratificeerd.utils import (  # pyrefly: ignore[missing-import]
                 foutloze_posten_equivalent,
@@ -2085,21 +2086,20 @@ def _toon_kanskromme_eval(res: dict, toon_waarden: bool = False) -> None:
     plt.close(fig)
 
 
-_PROJ_SCENARIO_LABELS = {
-    "optimistisch": "optimistisch (geen fouten meer in de rest)",
-    "verwacht": "verwacht (waargenomen foutfractie of p_rest)",
-    "pessimistisch": "pessimistisch (hoog kwantiel van de fouten in de rest)",
-}
+_PROJ_SCENARIOS = ("optimistisch", "verwacht", "pessimistisch")
 
 
 def _proj_samenvatting_tabel(res: dict) -> pd.DataFrame:
     """Samenvatting per scenario, in NL-notatie."""
     sam = res["samenvatting"]
     return pd.DataFrame({
-        "scenario": [_PROJ_SCENARIO_LABELS[s] for s in sam["scenario"]],
+        "scenario": [
+            scenario_label(s, res["invoer"]["pessimistisch_kwantiel"])
+            for s in sam["scenario"]
+        ],
         "max fout (\u20ac)": [_nl(x, 2) for x in sam["max_fout_geld"]],
         "materialiteit (\u20ac)": [_nl(x, 2) for x in sam["materialiteit_geld"]],
-        "boven materialiteit": ["ja" if x else "nee" for x in sam["overschreden"]],
+        "onder materialiteit": ["nee" if x else "ja" for x in sam["overschreden"]],
     })
 
 
@@ -2118,9 +2118,9 @@ def _proj_strata_tabel(res: dict) -> pd.DataFrame:
         "n tot nu": [_nl(x, 0) for x in st_["n_tot_nu"]],
         "k tot nu": [_nl(x, 2) for x in st_["k_tot_nu"]],
         "p rest": [_nl(x, 4) for x in st_["p_rest"]],
-        "k optimistisch": [_nl(x, 2) for x in st_["k_optimistisch"]],
-        "k verwacht": [_nl(x, 2) for x in st_["k_verwacht"]],
-        "k pessimistisch": [_nl(x, 2) for x in st_["k_pessimistisch"]],
+        "k geen verdere fouten": [_nl(x, 2) for x in st_["k_optimistisch"]],
+        "k extrapolatie": [_nl(x, 2) for x in st_["k_verwacht"]],
+        "k voorspellend kwantiel": [_nl(x, 2) for x in st_["k_pessimistisch"]],
         "extra foutloze posten (HARo)": [
             _nl(x, 0) for x in st_["extra_foutloze_posten"]
         ],
@@ -2128,7 +2128,7 @@ def _proj_strata_tabel(res: dict) -> pd.DataFrame:
             _nl(x, 0) if not pd.isna(x) else tekst_overschreden
             for x in st_["max_extra_k"]
         ],
-        "marge t.o.v. verwacht": [
+        "marge t.o.v. extrapolatie": [
             "" if pd.isna(x) else _nl(x, 1) for x in st_["marge_boven_verwacht"]
         ],
     })
@@ -2137,8 +2137,18 @@ def _proj_strata_tabel(res: dict) -> pd.DataFrame:
 def _bereken_projectie(zekerheid, model, granulariteit, kwantiel, totaal_mat) -> None:
     """Lees de projectietabel, rekent door en zet het resultaat in de sessiestatus."""
     num = st.session_state.proj_df_saved.copy()
+    ongeldig = []
     for kol in _PROJ_GETALKOLOMMEN:
-        num[kol] = pd.to_numeric(_parse_nl_kolom(num[kol]), errors="coerce").astype(float)
+        ruw = num[kol]
+        geparsed = pd.to_numeric(_parse_nl_kolom(ruw), errors="coerce").astype(float)
+        gevuld = ruw.notna() & (ruw.astype(str).str.strip() != "")
+        fout = gevuld & geparsed.isna()
+        for naam, w in zip(num["naam"][fout], ruw[fout], strict=True):
+            ongeldig.append(f"stratum '{naam}', veld '{kol}' (\"{w}\")")
+        num[kol] = geparsed
+    if ongeldig:
+        st.session_state.proj_error = "Geen geldig getal: " + "; ".join(ongeldig) + "."
+        return
     df_naam = num.dropna(subset=["naam"]).loc[lambda d: d["naam"].str.strip() != ""]
     verplicht = ["waarde_laag", "n_laag", "n_tot_nu", "k_tot_nu"]
     if df_naam.empty:
@@ -2200,16 +2210,20 @@ def _toon_proj_resultaat(res: dict) -> None:
     st.caption(
         "Dit is een projectie, geen evaluatie van de afgeronde steekproef. De "
         "scenario's zeggen hoe de uitkomst eruit kan zien, niet hoe waarschijnlijk "
-        "die is. Het verwachte scenario neemt aan dat de rest van de posten "
+        "die is. De extrapolatie neemt aan dat de rest van de posten "
         "dezelfde foutfractie heeft als het al beoordeelde deel; bij een "
         "steekproef per tranche (bijvoorbeeld per maand) is dat een zware aanname."
     )
     st.table(_proj_samenvatting_tabel(res))
     st.caption(
-        f"Pessimistisch: per stratum het {_nl(kwantiel * 100, 0)}%-kwantiel van het "
-        "aantal fouten in de rest, onder het kansmodel met een vlakke prior. Dat "
-        "geldt per stratum; voor alle strata samen is het extremer. De extra "
-        "foutloze posten van het HARo tellen mee in de berekening."
+        f"Voorspellend {_nl(kwantiel * 100, 0)}%-kwantiel: per stratum het "
+        "kwantiel van het aantal fouten in de rest, onder het kansmodel met een "
+        "vlakke prior. Dat geldt per stratum; voor alle strata samen is het "
+        "extremer. Het is het kwantiel van een voorspelling en dus geen "
+        "gegarandeerd slechter scenario dan de extrapolatie: zijn er nog weinig "
+        "posten te beoordelen, dan kan het kwantiel van het aantal fouten 0 zijn "
+        "en ligt de uitkomst onder die van de extrapolatie. De extra foutloze "
+        "posten van het HARo tellen mee in de berekening."
     )
     st.markdown("#### per stratum")
     st.dataframe(_proj_strata_tabel(res), hide_index=True, width="stretch")
@@ -2222,9 +2236,9 @@ def _toon_proj_resultaat(res: dict) -> None:
     )
     scenario = st.radio(
         "kanskromme voor scenario",
-        list(_PROJ_SCENARIO_LABELS),
-        format_func=lambda x: _PROJ_SCENARIO_LABELS[x],
-        index=list(_PROJ_SCENARIO_LABELS).index("verwacht"),
+        list(_PROJ_SCENARIOS),
+        format_func=lambda x: scenario_label(x, kwantiel),
+        index=_PROJ_SCENARIOS.index("verwacht"),
         horizontal=True,
         key="proj_scenario",
     )
@@ -2640,9 +2654,9 @@ def _toon_eval_projectie() -> None:
             key="proj_gran_text",
         )
         kwantiel_text = st.text_input(
-            "kwantiel pessimistisch scenario",
+            "kwantiel voorspellend scenario",
             value="0,80",
-            help="Het pessimistische scenario neemt per stratum dit kwantiel van het "
+            help="Het voorspellende scenario neemt per stratum dit kwantiel van het "
             "aantal fouten in de nog te beoordelen posten (tussen 0 en 1).",
             key="proj_kwantiel_text",
         )

@@ -172,3 +172,32 @@ def test_ontbrekende_kolom_en_types(df):
         projecteer_geldsteek_gestratificeerd([1, 2, 3])
     with pytest.raises(ValueError, match="pessimistisch_kwantiel"):
         _project(df, pessimistisch_kwantiel=1.0)
+
+
+def test_poisson_zonder_beoordeelde_posten_geeft_geen_nan():
+    d = pd.DataFrame(
+        {
+            "naam": ["A"],
+            "waarde_laag": [1e6],
+            "n_laag": [500],
+            "n_tot_nu": [0],
+            "k_tot_nu": [0.0],
+            "p_rest": [0.01],
+        }
+    )
+    res = projecteer_geldsteek_gestratificeerd(d, model="poisson")
+    sam = res["samenvatting"].set_index("scenario")["max_fout_geld"]
+    assert sam["pessimistisch"] >= sam["verwacht"] >= sam["optimistisch"]
+
+
+def test_scenario_label_namen():
+    from auditstat.geldsteek_gestratificeerd.projecteer_geldsteek_gestratificeerd import (
+        scenario_label,
+    )
+
+    assert scenario_label("optimistisch", 0.8).startswith("geen verdere fouten")
+    assert scenario_label("verwacht", 0.8).startswith("extrapolatie")
+    assert scenario_label("pessimistisch", 0.8).startswith("voorspellend 80%-kwantiel")
+    assert scenario_label("pessimistisch", 0.9).startswith("voorspellend 90%-kwantiel")
+    with pytest.raises(ValueError):
+        scenario_label("onbekend", 0.8)
