@@ -43,7 +43,6 @@ def test_scenarios_zijn_geordend_en_verwacht_volgt_de_formule(df):
     assert np.allclose(s["k_verwacht"], verwacht)
     assert np.allclose(s["k_optimistisch"], df["k_tot_nu"])
     assert (s["k_optimistisch"] <= s["k_verwacht"]).all()
-    assert (s["k_verwacht"] <= s["k_pessimistisch"]).all()
     m = res["samenvatting"]["max_fout_geld"].to_numpy()
     assert m[0] <= m[1] <= m[2]
 
@@ -114,29 +113,52 @@ def test_p_rest_kolom_met_alleen_none_telt_als_leeg(df):
     assert list(met_none["p_rest"]) == list(zonder["p_rest"])
 
 
-def test_pessimistisch_kwantiel_hoger_geeft_meer_fouten(df):
-    laag = _project(df, pessimistisch_kwantiel=0.5)["strata"]["k_pessimistisch"]
-    hoog = _project(df, pessimistisch_kwantiel=0.95)["strata"]["k_pessimistisch"]
-    assert (hoog >= laag).all() and (hoog > laag).any()
+def test_pessimistisch_hogere_zekerheid_geeft_grotere_grens(df):
+    laag = _project(df, pessimistisch_zekerheid=0.5)
+    hoog = _project(df, pessimistisch_zekerheid=0.95)
+    assert hoog["verschuiving_populatie"] > laag["verschuiving_populatie"]
+    sam = lambda r: r["samenvatting"].set_index("scenario")["max_fout_geld"]  # noqa: E731
+    assert sam(hoog)["pessimistisch"] > sam(laag)["pessimistisch"]
 
 
-def test_pessimistisch_telt_de_haro_posten_mee(df):
-    from scipy.stats import betabinom
+def test_pessimistisch_is_verschoven_extrapolatie_met_beta_spreiding(df):
+    from auditstat.geldsteek_gestratificeerd.evalueer_geldsteek_gestratificeerd import (  # noqa: E501
+        evalueer_geldsteek_gestratificeerd as ev,
+    )
 
-    laag_risico = df.assign(ihr="M", ibr="M", car="M")
-    res = _project(laag_risico)
-    s = res["strata"]
-    assert (s["extra_foutloze_posten"] > 0).all()
-    for r in s.itertuples():
-        n_calc = r.n_tot_nu + r.extra_foutloze_posten
-        verwacht = betabinom.ppf(
-            0.80, r.n_rest, r.k_tot_nu + 1, n_calc - r.k_tot_nu + 1
-        )
-        assert r.k_pessimistisch == r.k_tot_nu + min(verwacht, r.n_rest)
-    # Zonder HARo-posten (H/H/H) is de verdeling breder, dus meer fouten.
-    zonder = _project(df)["strata"]
-    assert (zonder["extra_foutloze_posten"] == 0).all()
-    assert (zonder["k_pessimistisch"] >= s["k_pessimistisch"]).all()
+    res = _project(df, pessimistisch_zekerheid=0.65)
+    t = df[["naam", "waarde_laag", "n_tot_nu", "k_tot_nu"]].rename(
+        columns={"n_tot_nu": "n_laag", "k_tot_nu": "k_laag"}
+    )
+    nu = ev(t, model="binomiaal", zekerheid=0.65, granulariteit=GRAN, vergelijk=False)
+    delta = (
+        nu["max_fout_convolutie_geld"] - nu["gemiddelde_fout_convolutie_geld"]
+    )
+    assert res["verschuiving_populatie"] == pytest.approx(delta)
+    assert 0 < res["aandeel_rest"] < 1
+    delta = res["verschuiving_pessimistisch"]
+    assert delta == pytest.approx(res["verschuiving_populatie"] * res["aandeel_rest"])
+    ext = ev(
+        df.assign(k_laag=res["strata"]["k_verwacht"])[
+            ["naam", "waarde_laag", "n_laag", "k_laag"]
+        ],
+        model="binomiaal",
+        granulariteit=GRAN,
+        vergelijk=False,
+    )
+    pess = res["evaluaties"]["pessimistisch"]
+    assert pess["max_fout_convolutie_geld"] == pytest.approx(
+        ext["max_fout_convolutie_geld"] + delta
+    )
+    assert pess["kanskromme"]["x"][0] == pytest.approx(
+        ext["kanskromme"]["x"][0] + delta / ext["populatie_totaal"]
+    )
+
+
+def test_pessimistisch_gebruikt_altijd_de_beta_spreiding(df):
+    bin_ = _project(df)["evaluaties"]["pessimistisch"]["max_fout_convolutie_geld"]
+    poi = _project(df, model="poisson")["evaluaties"]["pessimistisch"]
+    assert poi["max_fout_convolutie_geld"] == pytest.approx(bin_)
 
 
 def test_poisson_werkt(df):
@@ -170,8 +192,8 @@ def test_ontbrekende_kolom_en_types(df):
         _project(df.drop(columns="n_tot_nu"))
     with pytest.raises(TypeError):
         projecteer_geldsteek_gestratificeerd([1, 2, 3])
-    with pytest.raises(ValueError, match="pessimistisch_kwantiel"):
-        _project(df, pessimistisch_kwantiel=1.0)
+    with pytest.raises(ValueError, match="pessimistisch_zekerheid"):
+        _project(df, pessimistisch_zekerheid=1.0)
 
 
 def test_poisson_zonder_beoordeelde_posten_geeft_geen_nan():
@@ -197,7 +219,13 @@ def test_scenario_label_namen():
 
     assert scenario_label("optimistisch", 0.8).startswith("geen verdere fouten")
     assert scenario_label("verwacht", 0.8).startswith("extrapolatie")
-    assert scenario_label("pessimistisch", 0.8).startswith("voorspellend 80%-kwantiel")
-    assert scenario_label("pessimistisch", 0.9).startswith("voorspellend 90%-kwantiel")
+    assert "65%-grens" in scenario_label("pessimistisch", 0.65)
+    assert "90%-grens" in scenario_label("pessimistisch", 0.9)
     with pytest.raises(ValueError):
         scenario_label("onbekend", 0.8)
+
+
+def test_aandeel_rest_is_bij_een_stratum_n_rest_over_n_laag(df):
+    een = df.iloc[:1]
+    res = _project(een)
+    assert res["aandeel_rest"] == pytest.approx(300 / 400)

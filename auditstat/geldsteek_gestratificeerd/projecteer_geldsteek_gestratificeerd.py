@@ -6,11 +6,11 @@ Hoofdfunctie is projecteer_geldsteek_gestratificeerd().
 
 __all__ = ["projecteer_geldsteek_gestratificeerd"]
 
+import copy
 import numbers
 
 import numpy as np
 import pandas as pd
-from scipy.stats import betabinom, nbinom
 
 from .evalueer_geldsteek_gestratificeerd import evalueer_geldsteek_gestratificeerd
 
@@ -18,21 +18,22 @@ _VERPLICHT = ("naam", "waarde_laag", "n_laag", "n_tot_nu", "k_tot_nu")
 _NAAM_SCENARIO = ("optimistisch", "verwacht", "pessimistisch")
 
 
-def scenario_label(naam: str, kwantiel: float) -> str:
+def scenario_label(naam: str, niveau: float) -> str:
     """Weergavenaam van een scenario (de sleutels in de resultaten blijven gelijk).
 
     ``optimistisch`` heet "geen verdere fouten", ``verwacht`` "extrapolatie" en
-    ``pessimistisch`` "voorspellend X%-kwantiel".
+    ``pessimistisch`` "pessimistisch (X%-grens)"; ``niveau`` is het niveau voor
+    het pessimistische scenario.
     """
     if naam == "optimistisch":
         return "geen verdere fouten (geen fouten meer in de rest)"
     if naam == "verwacht":
         return "extrapolatie (waargenomen foutfractie of p_rest)"
     if naam == "pessimistisch":
-        pct = f"{kwantiel * 100:.0f}".replace(".", ",")
+        pct = f"{niveau * 100:.0f}".replace(".", ",")
         return (
-            f"voorspellend {pct}%-kwantiel "
-            "(kwantiel van het aantal fouten in de rest)"
+            f"pessimistisch (werkelijke fout op de {pct}%-grens van de "
+            "huidige stand)"
         )
     raise ValueError(f"Onbekend scenario: {naam!r}.")
 
@@ -41,27 +42,31 @@ def _is_geheel(x) -> bool:
     return float(x).is_integer()
 
 
-def _kwantiel_extra_fouten(
-    model: str, n: float, k: float, m: int, kwantiel: float
-) -> int:
-    """
-    Kleinste x waarvoor P(X <= x) >= kwantiel, met X het aantal fouten in de m
-    nog te beoordelen posten, gegeven k fouten in n beoordeelde posten.
+# Sleutels van een evaluatieresultaat die een foutfractie of -bedrag zijn en bij
+# het verschuiven van de verdeling mee moeten schuiven.
+_SLEUTELS_FOUT = (
+    "modus_fout_convolutie",
+    "mediaan_fout_convolutie",
+    "gemiddelde_fout_convolutie",
+    "mw_fout_convolutie",
+    "min_fout_convolutie",
+    "max_fout_convolutie",
+)
 
-    Vlakke prior voor de foutkans. Binomiaal: Beta-Binomiaal(m, k+1, n-k+1).
-    Poisson: Negatief-Binomiaal(k+1, n/(n+m)).
-    """
-    if m <= 0:
-        return 0
-    if model == "binomiaal":
-        x = betabinom.ppf(kwantiel, m, k + 1, n - k + 1)
-    else:
-        if n <= 0:
-            # Poisson met n = 0 heeft geen proper posterior (schaal 1/n): in de
-            # limiet n -> 0 wordt het kwantiel onbegrensd, dus alle m posten fout.
-            return int(m)
-        x = nbinom.ppf(kwantiel, k + 1, n / (n + m))
-    return int(min(max(x, 0), m))
+
+def _verschuif_evaluatie(res: dict, delta_geld: float) -> dict:
+    """Kopie van een evaluatieresultaat met de verdeling ``delta_geld`` euro opgeschoven."""
+    uit = copy.deepcopy(res)
+    totaal = uit["populatie_totaal"]
+    delta = delta_geld / totaal
+    for sleutel in _SLEUTELS_FOUT:
+        uit[sleutel] = uit[sleutel] + delta
+        uit[sleutel + "_geld"] = uit[sleutel] * totaal
+    uit["kanskromme"] = {
+        "x": np.asarray(uit["kanskromme"]["x"], dtype=float) + delta,
+        "y": uit["kanskromme"]["y"],
+    }
+    return uit
 
 
 def projecteer_geldsteek_gestratificeerd(
@@ -69,7 +74,7 @@ def projecteer_geldsteek_gestratificeerd(
     model: str = "binomiaal",
     zekerheid: float = 0.95,
     granulariteit: int | None = None,
-    pessimistisch_kwantiel: float = 0.80,
+    pessimistisch_zekerheid: float = 0.65,
     materialiteit_geld: float | None = None,
 ) -> dict:
     """
@@ -94,20 +99,27 @@ def projecteer_geldsteek_gestratificeerd(
       ``p_rest = k_tot_nu / n_tot_nu``. Dat is gelijk aan
       ``k_tot_nu * n_laag / n_tot_nu``. Per stratum te overschrijven met de
       kolom ``p_rest``.
-    - ``pessimistisch``: het ``pessimistisch_kwantiel`` van het aantal fouten
-      in de rest, onder het kansmodel (vlakke prior op de foutkans; het
-      aantal fouten in de rest is Beta-Binomiaal resp. Negatief-Binomiaal).
-      Elk stratum krijgt zijn eigen kwantiel; samen is dat extremer dan dat
-      kwantiel voor het geheel.
+    - ``pessimistisch``: de werkelijke fout ligt op de ``pessimistisch_zekerheid``
+      -grens (standaard 65%) van de gezamenlijke verdeling van de huidige
+      stand. De verdeling van het extrapolatiescenario aan het einde wordt in
+      euro's verschoven met het verschil tussen die grens en het gezamenlijke
+      gemiddelde van de huidige stand; de maximale fout van het scenario is de
+      maximale fout van de extrapolatie plus die verschuiving, vermenigvuldigd met
+      het (naar verwachte foutbedragen gewogen) aandeel van de nog te beoordelen
+      posten, want de al beoordeelde posten liggen vast. Het is één
+      gezamenlijk kwantiel (geen kwantiel per stratum) en er hoeft geen fout
+      over de strata te worden verdeeld. De spreiding is altijd die van de
+      Beta-verdeling (binomiaal), ook als ``model`` ``"poisson"`` is, en de
+      vorm van de verdeling verandert niet door de verschuiving, terwijl de
+      spreiding in werkelijkheid bij een hogere foutfractie iets groter is. Het
+      scenario kan dus iets te optimistisch zijn. Het is een scenario en geen
+      kans.
 
     De HARo-correctie voor lagere risico's (ihr, ibr, car) werkt zoals in
     ``evalueer_geldsteek_gestratificeerd``: extra foutloze posten tellen mee in
-    ``n`` en niet in ``k``. Ze tellen ook mee in de voorspellende verdeling van
-    het pessimistische scenario (``n_tot_nu`` plus de extra foutloze posten),
-    omdat de uiteindelijke berekening ze ook meetelt. Het verwachte scenario
-    extrapoleert daarentegen de waargenomen foutfractie van de echte posten
-    (of ``p_rest``). Extra pessimisme zit alleen in ``pessimistisch_kwantiel``,
-    los van de waarden van ihr, ibr en car.
+    ``n`` en niet in ``k``, ook in de huidige stand van het pessimistische
+    scenario. Het verwachte scenario extrapoleert de waargenomen foutfractie van
+    de echte posten (of ``p_rest``).
 
     De grootste toelaatbare extra ``k`` per stratum (``max_extra_k``) wordt met
     binair zoeken bepaald, terwijl alle andere strata op hun verwachte ``k``
@@ -141,8 +153,9 @@ def projecteer_geldsteek_gestratificeerd(
         Zekerheid voor de maximale fout.
     granulariteit : int, optional
         Aantal roostercellen van de FFT; standaard zoals in de evaluatiefunctie.
-    pessimistisch_kwantiel : float
-        Kwantiel voor het pessimistische scenario, in (0, 1). Standaard 0,80.
+    pessimistisch_zekerheid : float
+        Zekerheid van de gezamenlijke grens die in het pessimistische scenario
+        de werkelijke fout is, in (0, 1). Standaard 0,65.
     materialiteit_geld : float, optional
         Toelaatbare fout in euro's voor het geheel. Standaard de som over de
         strata van ``materialiteit * (waarde_laag + waarde_hoog)``. De
@@ -152,7 +165,7 @@ def projecteer_geldsteek_gestratificeerd(
     -------
     dict
         - ``strata``: DataFrame per stratum met ``n_rest``, ``k_optimistisch``,
-          ``k_verwacht``, ``k_pessimistisch``, ``max_extra_k`` (grootste aantal
+          ``k_verwacht``, ``max_extra_k`` (grootste aantal
           extra fouten in de rest waarbij de maximale fout niet boven de
           materialiteit komt; ``<NA>`` als dat al bij nul extra fouten niet
           lukt) en ``marge_boven_verwacht`` (``max_extra_k`` min het verwachte
@@ -161,6 +174,9 @@ def projecteer_geldsteek_gestratificeerd(
           ``max_fout_geld``, ``materialiteit_geld`` en ``overschreden``.
         - ``evaluaties``: dict scenario -> resultaat van
           ``evalueer_geldsteek_gestratificeerd`` (voor ``plot_kanskromme``).
+        - ``verschuiving_pessimistisch``: de verschuiving in euro's (na weging
+          met het aandeel van de rest), ``verschuiving_populatie``: het verschil
+          tussen de gezamenlijke grens en het gemiddelde van de huidige stand.
         - ``materialiteit_geld``, ``invoer``.
 
     Raises
@@ -169,7 +185,7 @@ def projecteer_geldsteek_gestratificeerd(
         Bij een verkeerd type argument.
     ValueError
         Bij ontbrekende kolommen, ongeldige waarden, of een ongeldige
-        ``pessimistisch_kwantiel`` of de kolom ``p_rest``; en de fouten van
+        ``pessimistisch_zekerheid`` of de kolom ``p_rest``; en de fouten van
         ``evalueer_geldsteek_gestratificeerd``.
     """
     if not isinstance(steekproeven, pd.DataFrame):
@@ -178,12 +194,12 @@ def projecteer_geldsteek_gestratificeerd(
         raise ValueError("`model` moet 'binomiaal' of 'poisson' zijn.")
     for naam, waarde in (
         ("zekerheid", zekerheid),
-        ("pessimistisch_kwantiel", pessimistisch_kwantiel),
+        ("pessimistisch_zekerheid", pessimistisch_zekerheid),
     ):
         if not isinstance(waarde, numbers.Real) or isinstance(waarde, bool):
             raise TypeError(f"`{naam}` moet een getal zijn.")
-    if not 0 < pessimistisch_kwantiel < 1:
-        raise ValueError("`pessimistisch_kwantiel` moet in (0, 1) liggen.")
+    if not 0 < pessimistisch_zekerheid < 1:
+        raise ValueError("`pessimistisch_zekerheid` moet in (0, 1) liggen.")
     if steekproeven.empty:
         raise ValueError("`steekproeven` is leeg.")
     ontbrekend = [k for k in _VERPLICHT if k not in steekproeven.columns]
@@ -251,13 +267,20 @@ def projecteer_geldsteek_gestratificeerd(
         if c in basis.columns
     ]
 
-    def evalueer(k_laag: pd.Series) -> dict:
+    def evalueer(
+        k_laag: pd.Series,
+        model_: str = model,
+        zekerheid_: float = zekerheid,
+        n_laag: pd.Series | None = None,
+    ) -> dict:
         tabel = basis[evalueer_kolommen].copy()
+        if n_laag is not None:
+            tabel["n_laag"] = n_laag.to_numpy()
         tabel["k_laag"] = k_laag.to_numpy()
         return evalueer_geldsteek_gestratificeerd(
             tabel,
-            model=model,
-            zekerheid=zekerheid,
+            model=model_,
+            zekerheid=zekerheid_,
             granulariteit=granulariteit,
             vergelijk=False,
         )
@@ -273,27 +296,43 @@ def projecteer_geldsteek_gestratificeerd(
         .to_numpy(),
         index=basis.index,
     )
-    extra_pessimistisch = pd.Series(
-        [
-            _kwantiel_extra_fouten(
-                model,
-                r.n_tot_nu + e,
-                r.k_tot_nu,
-                int(m),
-                pessimistisch_kwantiel,
-            )
-            for r, e, m in zip(basis.itertuples(), extra_posten, n_rest, strict=True)
-        ],
-        index=basis.index,
-        dtype=float,
-    )
     k_scenario = {
         "optimistisch": k_nu,
         "verwacht": k_nu + extra_verwacht,
-        "pessimistisch": k_nu + extra_pessimistisch,
     }
-    for naam in ("verwacht", "pessimistisch"):
-        evaluaties[naam] = evalueer(k_scenario[naam])
+    evaluaties["verwacht"] = evalueer(k_scenario["verwacht"])
+
+    # Pessimistisch: schuif de eindverdeling van de extrapolatie op met het
+    # verschil tussen de gezamenlijke grens en het gemiddelde van de huidige
+    # stand. Altijd met de Beta-spreiding (binomiaal).
+    nu = evalueer(
+        k_nu,
+        model_="binomiaal",
+        zekerheid_=pessimistisch_zekerheid,
+        n_laag=basis["n_tot_nu"],
+    )
+    delta_populatie = max(
+        nu["max_fout_convolutie_geld"] - nu["gemiddelde_fout_convolutie_geld"], 0.0
+    )
+    # De eindwaarneming bestaat deels uit de al beoordeelde posten (vast) en deels
+    # uit de rest, die de werkelijke foutfractie volgt. Van de verschuiving van de
+    # werkelijke fout komt dus alleen het aandeel van de rest in het eindresultaat
+    # terecht: per stratum n_rest / n_laag, gewogen met de verwachte foutbedragen
+    # (posterior-gemiddelde foutfractie maal waarde). Bij één stratum is dat
+    # precies n_rest / n_laag.
+    gewicht = (
+        basis["waarde_laag"].astype(float)
+        * (k_nu + 1)
+        / (basis["n_tot_nu"] + extra_posten + 2)
+    )
+    aandeel_rest = float(
+        (gewicht * n_rest / basis["n_laag"].replace(0, np.nan)).fillna(0).sum()
+        / gewicht.sum()
+    )
+    verschuiving = delta_populatie * aandeel_rest
+    evaluaties["pessimistisch"] = _verschuif_evaluatie(
+        evalueer(k_scenario["verwacht"], model_="binomiaal"), verschuiving
+    )
     evaluaties = {naam: evaluaties[naam] for naam in _NAAM_SCENARIO}
 
     if materialiteit_geld is None:
@@ -355,11 +394,14 @@ def projecteer_geldsteek_gestratificeerd(
         "strata": strata,
         "samenvatting": samenvatting,
         "evaluaties": evaluaties,
+        "verschuiving_pessimistisch": verschuiving,
+        "verschuiving_populatie": delta_populatie,
+        "aandeel_rest": aandeel_rest,
         "materialiteit_geld": materialiteit_geld,
         "invoer": {
             "model": model,
             "zekerheid": zekerheid,
             "granulariteit": granulariteit,
-            "pessimistisch_kwantiel": pessimistisch_kwantiel,
+            "pessimistisch_zekerheid": pessimistisch_zekerheid,
         },
     }

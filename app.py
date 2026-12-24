@@ -2082,7 +2082,7 @@ def _proj_samenvatting_tabel(res: dict) -> pd.DataFrame:
     sam = res["samenvatting"]
     return pd.DataFrame({
         "scenario": [
-            scenario_label(s, res["invoer"]["pessimistisch_kwantiel"])
+            scenario_label(s, res["invoer"]["pessimistisch_zekerheid"])
             for s in sam["scenario"]
         ],
         "max fout (\u20ac)": [_nl(x, 2) for x in sam["max_fout_geld"]],
@@ -2108,7 +2108,6 @@ def _proj_strata_tabel(res: dict) -> pd.DataFrame:
         "p rest": [_nl(x, 4) for x in st_["p_rest"]],
         "k geen verdere fouten": [_nl(x, 2) for x in st_["k_optimistisch"]],
         "k extrapolatie": [_nl(x, 2) for x in st_["k_verwacht"]],
-        "k voorspellend kwantiel": [_nl(x, 2) for x in st_["k_pessimistisch"]],
         "extra foutloze posten (HARo)": [
             _nl(x, 0) for x in st_["extra_foutloze_posten"]
         ],
@@ -2179,7 +2178,7 @@ def _bereken_projectie(zekerheid, model, granulariteit, kwantiel, totaal_mat) ->
                 model=model,
                 zekerheid=zekerheid,
                 granulariteit=granulariteit,
-                pessimistisch_kwantiel=kwantiel,
+                pessimistisch_zekerheid=kwantiel,
                 materialiteit_geld=materialiteit_geld,
             )
     except ValueError as e:
@@ -2194,7 +2193,7 @@ def _bereken_projectie(zekerheid, model, granulariteit, kwantiel, totaal_mat) ->
 
 def _toon_proj_resultaat(res: dict) -> None:
     """Toon de samenvatting, de tabel per stratum en de kanskromme van een projectie."""
-    kwantiel = res["invoer"]["pessimistisch_kwantiel"]
+    kwantiel = res["invoer"]["pessimistisch_zekerheid"]
     st.caption(
         "Dit is een projectie, geen evaluatie van de afgeronde steekproef. De "
         "scenario's zeggen hoe de uitkomst eruit kan zien, niet hoe waarschijnlijk "
@@ -2204,14 +2203,19 @@ def _toon_proj_resultaat(res: dict) -> None:
     )
     st.table(_proj_samenvatting_tabel(res))
     st.caption(
-        f"Voorspellend {_nl(kwantiel * 100, 0)}%-kwantiel: per stratum het "
-        "kwantiel van het aantal fouten in de rest, onder het kansmodel met een "
-        "vlakke prior. Dat geldt per stratum; voor alle strata samen is het "
-        "extremer. Het is het kwantiel van een voorspelling en dus geen "
-        "gegarandeerd slechter scenario dan de extrapolatie: zijn er nog weinig "
-        "posten te beoordelen, dan kan het kwantiel van het aantal fouten 0 zijn "
-        "en ligt de uitkomst onder die van de extrapolatie. De extra foutloze "
-        "posten van het HARo tellen mee in de berekening."
+        f"Pessimistisch ({_nl(kwantiel * 100, 0)}%-grens): we nemen aan dat de "
+        f"werkelijke fout gelijk is aan de {_nl(kwantiel * 100, 0)}%-grens van de "
+        "gezamenlijke verdeling van de huidige stand. De verdeling van de "
+        "extrapolatie aan het einde is opgeschoven met het verschil tussen die "
+        "grens en het gezamenlijke gemiddelde van de huidige stand "
+        f"(\u20ac {_nl(res['verschuiving_populatie'], 2)}), vermenigvuldigd met "
+        f"het aandeel van de nog te beoordelen posten ({_nl(res['aandeel_rest'], 2)}); "
+        f"de verschuiving is \u20ac {_nl(res['verschuiving_pessimistisch'], 2)}. "
+        "De spreiding is altijd die van de Beta-verdeling, ook bij het "
+        "Poisson-model. De vorm van de verdeling verandert niet; bij een hogere "
+        "foutfractie is de spreiding in werkelijkheid iets groter, dus de "
+        "werkelijke grens kan iets hoger liggen. Het is een scenario en geen "
+        "kans. De extra foutloze posten van het HARo tellen mee in de berekening."
     )
     st.markdown("#### per stratum")
     st.dataframe(_proj_strata_tabel(res), hide_index=True, width="stretch")
@@ -2642,10 +2646,11 @@ def _toon_eval_projectie() -> None:
             key="proj_gran_text",
         )
         kwantiel_text = st.text_input(
-            "kwantiel voorspellend scenario",
-            value="0,80",
-            help="Het voorspellende scenario neemt per stratum dit kwantiel van het "
-            "aantal fouten in de nog te beoordelen posten (tussen 0 en 1).",
+            "zekerheid pessimistisch scenario",
+            value="0,65",
+            help="In het pessimistische scenario is de werkelijke fout gelijk aan de "
+            "gezamenlijke grens van de huidige stand bij deze zekerheid "
+            "(tussen 0 en 1).",
             key="proj_kwantiel_text",
         )
         mat_text = st.text_input(
@@ -2775,7 +2780,7 @@ def _toon_eval_projectie() -> None:
         elif gran_raw is None or gran_raw < 100:
             fout = "Voer een geldige granulariteit in van minimaal 100 (bijv. 10.000)."
         elif kwantiel is None or not 0 < kwantiel < 1:
-            fout = "Voer een kwantiel in tussen 0 en 1 (bijv. 0,80)."
+            fout = "Voer een zekerheid voor het pessimistische scenario in tussen 0 en 1 (bijv. 0,65)."
         elif mat_text.strip() and (totaal_mat is None or totaal_mat <= 0):
             fout = "De totale materialiteit moet leeg zijn of een positief getal."
         if fout:

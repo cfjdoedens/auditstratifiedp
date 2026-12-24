@@ -104,7 +104,7 @@ def maak_projectie_rapport_pdf(
     breedte = A4[0] - 4 * cm
 
     instel = res["invoer"]
-    kwantiel = float(instel["pessimistisch_kwantiel"])
+    kwantiel = float(instel["pessimistisch_zekerheid"])
     sam = res["samenvatting"]
     strata = res["strata"]
     materialiteit_geld = float(res["materialiteit_geld"])
@@ -139,8 +139,8 @@ def maak_projectie_rapport_pdf(
                 ["Model", str(instel["model"])],
                 ["Granulariteit", _nl(float(instel["granulariteit"]), 0)],
                 [
-                    "Kwantiel voorspellend scenario",
-                    _nl(float(instel["pessimistisch_kwantiel"]), 4),
+                    "Zekerheid pessimistisch scenario",
+                    _nl(float(instel["pessimistisch_zekerheid"]), 4),
                 ],
                 ["Materialiteit totaal (euro)", _nl(materialiteit_geld, 2)],
             ],
@@ -217,14 +217,19 @@ def maak_projectie_rapport_pdf(
             rechts={1, 2},
         ),
         Paragraph(
-            f"Voorspellend "
-            f"{_nl(float(instel['pessimistisch_kwantiel']) * 100, 0)}%-kwantiel: "
-            "per stratum het kwantiel van het aantal fouten in de rest, onder het "
-            "kansmodel met een vlakke prior. Dat geldt per stratum; voor alle strata "
-            "samen is het extremer. Het is het kwantiel van een voorspelling en dus "
-            "geen gegarandeerd slechter scenario dan de extrapolatie: zijn er nog "
-            "weinig posten te beoordelen, dan kan het kwantiel van het aantal fouten "
-            "0 zijn en ligt de uitkomst onder die van de extrapolatie. De extra "
+            f"Pessimistisch ({_nl(kwantiel * 100, 0)}%-grens): aangenomen is dat "
+            f"de werkelijke fout gelijk is aan de {_nl(kwantiel * 100, 0)}%-grens "
+            "van de gezamenlijke verdeling van de huidige stand. De verdeling van "
+            "de extrapolatie aan het einde is opgeschoven met het verschil tussen "
+            "die grens en het gezamenlijke gemiddelde van de huidige stand "
+            f"(euro {_nl(float(res['verschuiving_populatie']), 2)}), vermenigvuldigd "
+            "met het aandeel van de nog te beoordelen posten "
+            f"({_nl(float(res['aandeel_rest']), 2)}); de verschuiving is euro "
+            f"{_nl(float(res['verschuiving_pessimistisch']), 2)}. De spreiding is "
+            "altijd die van de Beta-verdeling, ook bij het Poisson-model. De vorm "
+            "van de verdeling verandert niet; bij een hogere foutfractie is de "
+            "spreiding in werkelijkheid iets groter, dus de werkelijke grens kan "
+            "iets hoger liggen. Het is een scenario en geen kans. De extra "
             "foutloze posten van het HARo tellen mee in de berekening.",
             stijlen["klein"],
         ),
@@ -234,7 +239,6 @@ def maak_projectie_rapport_pdf(
                 "Stratum",
                 "k geen extra",
                 "k extrapol.",
-                "k kwantiel",
                 "Extra posten (HARo)",
                 "Max extra fouten in de rest",
                 "Marge t.o.v. extrapolatie",
@@ -244,7 +248,6 @@ def maak_projectie_rapport_pdf(
                     str(r.naam),
                     _nl(r.k_optimistisch, 2),
                     _nl(r.k_verwacht, 2),
-                    _nl(r.k_pessimistisch, 2),
                     _nl(r.extra_foutloze_posten, 0),
                     tekst_overschreden
                     if pd.isna(r.max_extra_k)
@@ -255,9 +258,9 @@ def maak_projectie_rapport_pdf(
                 ]
                 for r in strata.itertuples()
             ],
-            [breedte * f for f in (0.14, 0.1, 0.12, 0.12, 0.14, 0.24, 0.14)],
+            [breedte * f for f in (0.16, 0.12, 0.14, 0.16, 0.26, 0.16)],
             stijlen,
-            rechts={1, 2, 3, 4, 6},
+            rechts={1, 2, 3, 5},
         ),
         Paragraph(
             "Max extra fouten in de rest: het grootste aantal extra fouten in de nog "
