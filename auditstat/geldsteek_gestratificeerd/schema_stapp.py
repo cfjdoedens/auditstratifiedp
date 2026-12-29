@@ -163,7 +163,7 @@ def teken_vergelijking_stapp():
     _doos(
         ax, 8.0, 0.6, 1.9, 2.3,
         "Stapp geeft\nparameters door\naan evalueer_\ngeldsteek_\ngestratificeerd()",
-        _GROEN, _GROEN_RAND, fontsize=8.5,
+        _BLAUW, _BLAUW_RAND, fontsize=8.5,
     )
     _pijl(ax, (9.9, 1.75), (10.25, 1.75))
     _doos(
