@@ -2332,18 +2332,21 @@ def _toon_eval_rapport(res: dict) -> None:
 
 
 STAPP_VARIANTEN = {
+    "even grote posten, dezelfde taint k/n, eventueel \u00e9\u00e9n hoogpost (zoals in de uitleg)": "gelijke_posten",
     "gelijke taints, \u00e9\u00e9n hoogpost (voor vergelijking met Stapp)": "gelijk",
     "enkele foute posten, meerdere hoogposten (realistischer)": "gespreid",
 }
 
 
 def _kies_stapp_variant(sleutel: str) -> str:
-    """Keuze van de variant; geeft 'gelijk' of 'gespreid'."""
+    """Keuze van de variant; geeft 'gelijke_posten', 'gelijk' of 'gespreid'."""
     label = st.radio(
         "variant",
         list(STAPP_VARIANTEN),
         key=sleutel,
-        help="Gelijke taints: elke getrokken laagpost krijgt dezelfde taint "
+        help="Even grote posten: zoals beschreven in de uitleg; alle posten van "
+        "het laagstratum zijn even groot (hele euro's) en hebben dezelfde "
+        "taint k/n, niet afgerond. Gelijke taints: elke getrokken laagpost krijgt dezelfde taint "
         "(k/n) en het hoogstratum is \u00e9\u00e9n post, zodat elke manier "
         "waarop Stapp de taints samenvat dezelfde k geeft. Gespreid: enkele "
         "foute posten met verschillende taints en meerdere hoogposten.",
@@ -2358,16 +2361,19 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
     voorstel = standaard_aantallen(invoer, variant)
     st.markdown("#### aantal posten in de massa")
     st.caption(
-        "Het aantal posten waaruit wordt getrokken. De bedragen zijn fictief "
-        "(lognormaal, in hele centen) en tellen op tot de waarde van het "
-        "stratum. Het hoogstratum wordt volledig beoordeeld."
+        "Het aantal posten waaruit wordt getrokken. Bij de variant even grote "
+        "posten is elke laagpost even groot (hele euro's) en moet het aantal "
+        "groter zijn dan n_laag; de niet-getrokken posten tellen op tot "
+        "waarde_laag. Anders zijn de bedragen fictief (lognormaal, in hele "
+        "centen) en tellen ze op tot de waarde van het stratum. Het "
+        "hoogstratum wordt volledig beoordeeld."
     )
     aantallen = st.data_editor(
         voorstel,
         key=f"{p}_aantallen_{sleutel}",
         hide_index=True,
         width="stretch",
-        disabled=["naam"] + (["aantal_massa_hoog"] if variant == "gelijk" else []),
+        disabled=["naam"] + (["aantal_massa_hoog"] if variant in ("gelijk", "gelijke_posten") else []),
         column_config={
             "naam": "stratum",
             "aantal_massa_laag": st.column_config.NumberColumn(
@@ -2563,7 +2569,7 @@ def _toon_stapp_voorbeeld() -> None:
             st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
     st.caption(
         "Maakt een fictief voorbeeld voor Stapp: een massabestand (id, bedrag; "
-        "bij variant gelijk ook bedrag_fout per post, want Stapp trekt zelf; "
+        "bij de varianten even grote posten en gelijk ook bedrag_fout per post, want Stapp trekt zelf; "
         "bij variant gespreid een apart bestand met de getrokken en "
         "geevalueerde posten) en een PDF-rapport van deze app, samen in een zip. "
         "Niveau 1: gebaseerd op de invoertabel van de laatste evaluatie. "

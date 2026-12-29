@@ -289,3 +289,85 @@ def test_gelijk_geeft_foutbedrag_per_post_in_massa_en_geen_getrokken_csv(invoer)
     assert (massa["bedrag_fout"] <= massa["bedrag"]).all()
     namen = zipfile.ZipFile(io.BytesIO(maak_voorbeeld_zip(v))).namelist()
     assert "getrokken.csv" not in namen and "massa.csv" in namen
+
+
+@pytest.fixture
+def invoer_gelijke_posten():
+    return pd.DataFrame({
+        "naam": ["A", "B"],
+        "waarde_laag": [10_000_000.0, 4_000_000.0],
+        "n_laag": [100, 60],
+        "k_laag": [2.4, 0.0],
+        "waarde_hoog": [0.0, 0.0],
+        "fout_hoog": [0.0, 0.0],
+    })
+
+
+def test_gelijke_posten_even_grote_posten_en_taint_k_over_n(invoer_gelijke_posten):
+    v = genereer_voorbeeld_stapp(
+        invoer_gelijke_posten, seed=2, variant="gelijke_posten"
+    )
+    massa = v["massa"]
+    a = massa[massa["id"].str.startswith("A-")]
+    assert a["bedrag"].nunique() == 1
+    assert a["bedrag"].iloc[0] == int(a["bedrag"].iloc[0])  # hele euro's
+    assert np.allclose(a["bedrag_fout"] / a["bedrag"], 2.4 / 100, rtol=1e-12)
+    rij = v["steekproeven"].set_index("naam").loc["A"]
+    assert rij["n_laag"] == 100
+    assert rij["k_laag"] == pytest.approx(2.4)
+
+
+def test_gelijke_posten_waarde_laag_is_som_van_niet_getrokken_posten(
+    invoer_gelijke_posten,
+):
+    v = genereer_voorbeeld_stapp(
+        invoer_gelijke_posten, seed=2, variant="gelijke_posten"
+    )
+    massa = v["massa"]
+    getr = v["getrokken"]
+    for naam in ("A", "B"):
+        totaal = massa[massa["id"].str.startswith(f"{naam}-")]["bedrag"].sum()
+        getrokken = getr[getr["id"].str.startswith(f"{naam}-")]["bedrag"].sum()
+        gevraagd = float(
+            invoer_gelijke_posten.set_index("naam").loc[naam, "waarde_laag"]
+        )
+        real = v["steekproeven"].set_index("naam").loc[naam, "waarde_laag"]
+        assert real == pytest.approx(totaal - getrokken)
+        assert real == pytest.approx(gevraagd, rel=0.001)
+
+
+def test_gelijke_posten_csv_rondt_foutbedrag_niet_af(invoer_gelijke_posten):
+    v = genereer_voorbeeld_stapp(
+        invoer_gelijke_posten, seed=2, variant="gelijke_posten"
+    )
+    z = zipfile.ZipFile(io.BytesIO(maak_voorbeeld_zip(v)))
+    assert "getrokken.csv" not in z.namelist()
+    regels = z.read("massa.csv").decode().splitlines()
+    foutbedrag = regels[1].split(";")[2]
+    assert len(foutbedrag.split(",")[1]) > 2
+
+
+def test_gelijke_posten_hoogpost_en_interval(invoer_gelijke_posten):
+    invoer = invoer_gelijke_posten.copy()
+    invoer.loc[0, ["waarde_hoog", "fout_hoog"]] = [50_000.0, 100.0]
+    with pytest.raises(ValueError, match="steekproefinterval"):
+        genereer_voorbeeld_stapp(invoer, seed=1, variant="gelijke_posten")
+    invoer.loc[0, "waarde_hoog"] = 500_000.0
+    v = genereer_voorbeeld_stapp(invoer, seed=1, variant="gelijke_posten")
+    rij = v["steekproeven"].set_index("naam").loc["A"]
+    assert rij["waarde_hoog"] == 500_000.0 and rij["fout_hoog"] == 100.0
+    assert rij["n_laag"] <= 100
+
+
+def test_gelijke_posten_aantal_in_massa_moet_groter_zijn_dan_n(
+    invoer_gelijke_posten,
+):
+    aantallen = pd.DataFrame({
+        "naam": ["A", "B"],
+        "aantal_massa_laag": [100, 600],
+        "aantal_massa_hoog": [0, 0],
+    })
+    with pytest.raises(ValueError, match="groter zijn dan n_laag"):
+        genereer_voorbeeld_stapp(
+            invoer_gelijke_posten, aantallen, variant="gelijke_posten"
+        )
