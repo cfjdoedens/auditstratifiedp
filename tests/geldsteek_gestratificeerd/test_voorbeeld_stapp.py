@@ -369,8 +369,23 @@ def test_gelijke_posten_hoogpost_en_interval(invoer_gelijke_posten):
     invoer.loc[0, "waarde_hoog"] = 500_000.0
     v = genereer_voorbeeld_stapp(invoer, seed=1, variant="gelijke_posten")
     rij = v["steekproeven"].set_index("naam").loc["A"]
-    assert rij["waarde_hoog"] == 500_000.0 and rij["fout_hoog"] == 100.0
+    getr = v["getrokken"]
+    getr = getr[getr["id"].str.startswith("A-0")]
+    assert rij["waarde_hoog"] == pytest.approx(500_000.0 + getr["bedrag"].sum())
+    assert rij["fout_hoog"] == pytest.approx(100.0 + getr["bedrag_fout"].sum())
     assert rij["n_laag"] <= 100
+
+
+def test_gelijke_posten_getrokken_posten_vormen_het_hoogstratum(
+    invoer_gelijke_posten,
+):
+    v = genereer_voorbeeld_stapp(invoer_gelijke_posten, seed=1, variant="gelijke_posten")
+    for _, rij in v["steekproeven"].iterrows():
+        getr = v["getrokken"]
+        getr = getr[getr["id"].str.startswith(rij["naam"] + "-")]
+        assert len(getr) == rij["n_laag"]
+        assert rij["waarde_hoog"] == pytest.approx(getr["bedrag"].sum())
+        assert rij["fout_hoog"] == pytest.approx(getr["bedrag_fout"].sum())
 
 
 def test_gelijke_posten_aantal_in_massa_moet_groter_zijn_dan_n(

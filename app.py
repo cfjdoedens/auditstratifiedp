@@ -2348,7 +2348,9 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         "waarde_laag: elke post is waarde_laag / N. Alle posten hebben dezelfde "
         "taint k/n. Er zijn geen hoogposten. Stapp geeft aan "
         "evalueer_geldsteek_gestratificeerd() een andere waarde_laag door: de "
-        "som van de niet-getrokken posten, (N - n) maal de postwaarde."
+        "som van de niet-getrokken posten, (N - n) maal de postwaarde, en als "
+        "waarde_hoog en fout_hoog de som van de bedragen en van de fouten van "
+        "de getrokken posten."
     )
     aantallen = st.data_editor(
         voorstel,
@@ -2403,8 +2405,8 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         "maximale fout op de bestanden (\u20ac)",
         _nl(float(v["resultaat"]["max_fout_convolutie_geld"]), 2),
         help="Berekend zoals Stapp het doet: met de waarde_laag van de "
-        "niet-getrokken posten. Die is kleiner dan de waarde_laag van de "
-        "invoertabel, dus dit wijkt af van de evaluatie van de invoertabel"
+        "niet-getrokken posten en de getrokken posten als hoogstratum "
+        "(waarde_hoog en fout_hoog). Dit wijkt af van de evaluatie van de invoertabel"
         + (
             f" ({_nl(uit['max_fout_oorspronkelijk'], 2)})."
             if uit["max_fout_oorspronkelijk"] is not None

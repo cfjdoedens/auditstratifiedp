@@ -40,7 +40,9 @@ Varianten (``variant``):
   ``ValueError``. Het aantal posten in de massa moet groter zijn dan ``n_laag``.
   Het voorbeeld bevat dus de massa, zoals Stapp die krijgt. Wat Stapp daarna aan
   ``evalueer_geldsteek_gestratificeerd`` doorgeeft, is een andere ``waarde_laag``:
-  de som van de niet-getrokken laagposten, ``(N - n) * bedrag``. De uitkomst in
+  de som van de niet-getrokken laagposten, ``(N - n) * bedrag``; de getrokken
+  posten tellen als hoogstratum: ``waarde_hoog`` is hun som en ``fout_hoog`` de
+  som van hun fouten (de fouten zijn dan gecorrigeerd). De uitkomst in
   ``steekproeven`` en ``voorbeeld.json`` gebruikt die waarde en wijkt dus af van
   de evaluatie van de oorspronkelijke invoertabel. Raakt het interval de hoogpost, dan is het gerealiseerde
   ``n_laag`` kleiner dan gevraagd (die trekking valt op de hoogpost).
@@ -515,6 +517,11 @@ def genereer_voorbeeld_stapp(
         gerealiseerd.loc[i, "k_laag"] = k_real
         gerealiseerd.loc[i, "waarde_hoog"] = b_h.sum() / 100
         gerealiseerd.loc[i, "fout_hoog"] = fout_h.sum() / 100
+        if gelijke_posten and len(gekozen):
+            # Zoals Stapp: de getrokken posten gaan uit het laagstratum en
+            # tellen als hoogstratum, met als fout de som van hun fouten.
+            gerealiseerd.loc[i, "waarde_hoog"] += b_l[gekozen].sum() / 100
+            gerealiseerd.loc[i, "fout_hoog"] += float(np.sum(fout_l)) / 100
         strata_rijen.append({
             "naam": naam,
             "id_voorvoegsel": prefix,
@@ -638,8 +645,11 @@ def _uitleg_tekst(variant: str) -> str:
             "taint. Er zijn geen getrokken-bestanden en geen hoogstratum: "
             "Stapp trekt zelf systematisch n posten. De evaluatie in dit "
             "bestand gebruikt als waarde_laag de som van de niet-getrokken "
-            "posten ((N - n) x postwaarde), n_laag = n en k_laag = n x taint; "
-            "dat wijkt daarom iets af van de oorspronkelijke invoertabel."
+            "posten ((N - n) x postwaarde), n_laag = n en k_laag = n x taint, "
+            "en als waarde_hoog en fout_hoog de som van de bedragen en van "
+            "de fouten van de getrokken posten (dus de fouten zijn "
+            "gecorrigeerd); dat wijkt daarom iets af van de oorspronkelijke "
+            "invoertabel."
         )
     if variant == "gelijk":
         return (
