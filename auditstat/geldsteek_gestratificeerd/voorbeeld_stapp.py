@@ -599,19 +599,7 @@ def voorbeeld_samenvatting(voorbeeld: dict) -> dict:
         )
     }
     return {
-        "uitleg": (
-            "Fictief voorbeeld van auditstat. massa_<stratum>.csv: alle posten "
-            "van de massa van dat stratum (bij de varianten 'gelijk' en "
-            "'gelijke_posten' met een foutbedrag per post, en dan zonder "
-            "getrokken-bestanden: Stapp trekt zelf). getrokken_<stratum>.csv "
-            "(variant 'gespreid'): de getrokken en geevalueerde posten, "
-            "inclusief alle posten van het hoogstratum. Bedragen in euro, "
-            "';' als scheidingsteken en ',' als decimaalteken. Het stratum "
-            "is af te lezen aan het voorvoegsel van de id. Variant 'gelijk': alle "
-            "getrokken laagposten hebben dezelfde taint en elk hoogstratum is "
-            "een enkele post; variant 'gespreid': enkele foute posten met "
-            "verschillende taints en meerdere hoogposten."
-        ),
+        "uitleg": _uitleg_tekst(voorbeeld["variant"]),
         "seed": voorbeeld["seed"],
         "variant": voorbeeld["variant"],
         "instellingen": voorbeeld["instellingen"],
@@ -632,6 +620,42 @@ def _per_stratum(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return {
         v: df[voorvoegsel == v] for v in dict.fromkeys(voorvoegsel.tolist())
     }
+
+
+def _uitleg_tekst(variant: str) -> str:
+    """Tekst voor `voorbeeld.json`, afgestemd op de gekozen variant."""
+    basis = (
+        "Fictief voorbeeld van auditstat. Bedragen in euro, ';' als "
+        "scheidingsteken en ',' als decimaalteken. Het stratum is af te lezen "
+        "aan het voorvoegsel van de id."
+    )
+    if variant == "gelijke_posten":
+        return (
+            basis
+            + " massa_<stratum>.csv: alle N posten van de massa van dat "
+            "stratum, elk met hetzelfde bedrag (waarde_laag / N) en met een "
+            "foutbedrag per post (bedrag_fout); alle posten hebben dezelfde "
+            "taint. Er zijn geen getrokken-bestanden en geen hoogstratum: "
+            "Stapp trekt zelf systematisch n posten. De evaluatie in dit "
+            "bestand gebruikt als waarde_laag de som van de niet-getrokken "
+            "posten ((N - n) x postwaarde), n_laag = n en k_laag = n x taint; "
+            "dat wijkt daarom iets af van de oorspronkelijke invoertabel."
+        )
+    if variant == "gelijk":
+        return (
+            basis
+            + " massa_<stratum>.csv: alle posten van de massa van dat "
+            "stratum, met een foutbedrag per post; Stapp trekt zelf, dus er "
+            "zijn geen getrokken-bestanden. Alle getrokken laagposten hebben "
+            "dezelfde taint en elk hoogstratum is een enkele post."
+        )
+    return (
+        basis
+        + " massa_<stratum>.csv: alle posten van de massa van dat stratum. "
+        "getrokken_<stratum>.csv: de getrokken en geevalueerde posten, "
+        "inclusief alle posten van het hoogstratum. Enkele foute posten met "
+        "verschillende taints en meerdere hoogposten."
+    )
 
 
 def maak_voorbeeld_zip(voorbeeld: dict, pdf: bytes | None = None) -> bytes:
