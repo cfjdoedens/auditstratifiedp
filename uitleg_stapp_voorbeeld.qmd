@@ -24,7 +24,7 @@ omdat dit precieze afstemming mogelijk maakt:
 Er is geen commercieel steekproefprogramma dat deze afstemming
 in de mate ondersteunt die Stapp nu biedt.
 
-### Verschil in parameters voor Stapp en auditstat
+### Positionering Stapp en auditstat
 
 Stapp begeleidt de auditor in het plannen, trekken, evalueren, en
 de dossiervorming. Alle stappen van het steekproefproces worden
@@ -34,25 +34,53 @@ ondersteund. Daar hoort ook bij:
 - trekking van posten uit de massa;
 - controle van de getrokken posten;
 - vastlegging van de gevonden fouten per post;
-- evaluatie van het resultaat in termen van onder meer de maximale foutfractie van de onderzocht geldmassa.
+- evaluatie van het resultaat in termen van onder meer de maximale foutfractie van de onderzochte geldmassa.
 
-Auditstat is een mathematisch georienteerd product dat alleen
-de evaluatie doet. Het maakt de berekening aan de hand van onder meer de
-parameters, $n$, het aantal getrokken posten, en $k$, de som
-van de gevonden foutfracties.
+Maar. Voor gestratificeerde steekproeven gebruikt Stapp de functie
+$evalueer\_geldsteek\_gestratificeerd()$ van auditstat.
+Deze functie voert zelf, los van de evaluatie van afzonderlijke steekproeven
+zoals gedaan door Stapp, de evaluatie van de steekproeven op de afzonderlijke strata uit
+aan de hand van parameters aangereikt door Stapp, maakt hieruit kanskrommen en
+combineert die dan middels convolutie tot een kanskrommen van de gehele gestratificeerde steekproef.
+En uit de laatste kanskromme kan dan bijvoorbeeld de maximale fout over alle strata samen
+worden afgeleid.
+
+In een plaatje kunnen we de werkverdeling tussen Stapp en $evalueer\_geldsteek\_gestratificeerd()$
+als volgt weergeven.
+
+```{python}
+#| label: fig-werkverdeling-stapp
+#| echo: false
+#| fig-cap: "Werkverdeling tussen de auditor, Stapp en auditstat."
+from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_werkverdeling_stapp
+
+fig = teken_werkverdeling_stapp()
+```
+
+We zien hierin de volgende elementen:
+
+- aanleveren door de auditor van de juiste parameters en data aan Stapp
+- verwerking door Stapp van enkelvoudige steekproeven
+- voor 1 of meer door Stapp verwerkte steekproeven, stratificatie door:
+  + aanleveren van de juiste parameters door Stapp aan $evalueer\_geldsteek\_gestratificeerd()$
+  + betrouwbare evaluatie van de afzonderlijke strata door $evalueer\_geldsteek\_gestratificeerd()$
+  + convolutie door $evalueer\_geldsteek\_gestratificeerd()$.
 
 ### Behoefte aan testinvoer voor Stapp
 
-Op dit moment is er behoefte aan controle of de gestratificeerde
-evaluatie binnen Stapp goed werkt.
-In beginsel kunnen we een groot vertrouwen hebben in de gestratificeerde evaluatie
-binnen Stapp om onder meer de volgende redenen.
+Uit de werkverdeling zoals hierboven geschetst tussen Stapp en $evalueer\_geldsteek\_gestratificeerd()$
+blijkt zijn er drie cruciale stappen bij de stratificatie:
 
-- De Python-routine die gebruikt wordt binnen Stapp om de
-  gestratificeerde evaluatie uit te voeren is onveranderd overgenomen
-  van de gestratificeerde evaluatie binnen auditstat. Het
-  gaat om $evalueer\_geldsteek\_gestratificeerd()$ en de routines
-  die daardoor gebruikt worden. Deze routine kan worden
+- de juiste parameters moeten worden aangeleverd;
+- de afzonderljke strata dienen betrouwbaar te worden geevalueerd;
+- convolutie dient juist te worden uitgevoerd.
+
+Om dat laatste te beginnen.
+We mogen een groot vertrouwen hebben in de convolutie
+uitgevoerd door $evalueer\_geldsteek\_gestratificeerd()$ van auditstat, onder meer
+om de volgende redenen.
+
+- $evalueer\_geldsteek\_gestratificeerd()$ kan worden
   uitgevoerd aan de hand van de parameter $methode$ op basis van vier verschillende methodes.
   Stapp gebruikt hiervan alleen de methode
   "FFT samen".
@@ -69,21 +97,24 @@ binnen Stapp om onder meer de volgende redenen.
   onderliggende algemeen gebruikte Python libraries waarvan mag worden
   aangenomen dat ze goed werken.
 
-Echter als extra controle zouden we toch graag willen zien dat ook op meer
-extern niveau Stapp en auditstat dezelfde resultaten opleveren
-bij dezelfde invoer. Een aanpak daarbij is uit te gaan van
-de invoer voor de gestratificeerde evaluatie binnen auditstat.
-De invoerparameters $n$
-en $k$ voor de gestratificeerde evaluatie binnen auditstat
-moeten dan worden vertaald naar geschikte invoer voor Stapp.
-Dat geldt ook voor de invoerparameters $waarde\_hoog$ en $fout\_hoog$.
+Echter, er is nog controle nodig om vast te stellen dat de juiste
+parameters worden doorgegeven, en dat de afzonderlijke strata betrouwbaar worden geevalueerd.
 
-Deze functionaliteit is op deze plek in de auditstat app ingebouwd.
+Een aanpak daarbij is uit te gaan van
+de invoer voor de gestratificeerde evaluatie binnen auditstat
+en deze om te zetten naar geschikte
+invoer voor Stapp.
+Om vervolgens het resultaat van beide stromen te vergelijken.
+Deze functionaliteit is hier in de auditstat app ingebouwd.
 
 ### Wijze van trekking door Stapp
 
 Het is van belang om te weten hoe Stapp de steekproefposten trekt.
 Dit gaat als volgt.
+
+Er wordt een planning gemaakt waarbij uitgaande van
+de
+
 Al het geld van de massa wordt achter elkaar gelegd.
 Het interval wordt uitgerekend door de totale geschatte
 (of zo mogelijk bekende) massa in geld
@@ -96,27 +127,48 @@ ligt.
 
 Als het laatste interval kleiner is dan $r$ wordt daar geen post uit getrokken.
 
+Als een post meerdere keren wordt geraakt dan betekent dit
+door de wijze waarop is getrokken dat de post qua geldomvang
+groter of gelijk is aan het interval.
+Dergelijke posten worden afgezonderd en in het hoogstratum
+geplaatst.
+De posten
+
 ### Welke informatie uit de steekproef Stapp doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$
 
 Stapp geeft per stratum door:
 
-- n, het aantal getrokken posten
-- k, de som van de fouttaints
-- ihr
-- ibr
-- car
-- waarde_laag
-- waarde_hoog
-- fout_hoog
-- materialiteit
+- $naam$
+  De naam van het stratum, zoals gegeven door de auditor.
+- $waarde\_laag$
+  De som van alle niet-getrokken posten kleiner dan het interval.
+- $n\_laag$
+  Het aantal getrokken posten kleiner dan het interval.
+- $k\_laag$
+  De som van de taints van alle getrokken posten kleiner dan het interval.
+- $ihr$
+  Het inherente risico voor dit stratum zoals opgegeven door de auditor aan Stapp.
+- $ibr$
+  Het intern beheersingsrisico voor dit stratum zoals opgegeven door de auditor aan Stapp.
+- $car$
+  Het cijferanalyse risico voor dit stratum zoals opgegeven door de auditor aan Stapp.
+- $waarde\_hoog$
+  De som van _alle_ getrokken posten; dus zowel die kleiner dan het interval als die groter of gelijk aan het interval.
+- $fout\_hoog$
+  De som van al het niet-gecorrigeerde foutgeld in de getrokken posten;
+  dus zowel het foutgeld van de posten kleiner dan het interval als
+  het foutgeld van de posten groter of gelijk aan het interval.
+- $materialiteit$
+  De materialiteit zoals opgegeven door de auditor voor dit stratum aan Stapp.
 
-Waarde_laag bestaat uit de som van de totale massa van posten kleiner dan het interval,
-maar daar is vanaf getrokken de massa van de getrokken posten.
-Waarde_hoog is de som van de totale massa van de posten groter of gelijk aan
-het interval plus de massa van alle getrokken posten.
-Fout_hoog is de som van al het foutgeld in de getrokken posten kleiner
-dan het interval plus het foutgeld in de getrokken posten groter of gelijk
-aan het interval.
+Dus.
+Taints van posten kleiner dan het interval worden samen doorgegeven in $k\_laag$.
+Dat betekent dat de taints van de getrokken posten kleiner dan het interval zullen worden geprojecteerd
+door $evalueer\_geldsteek\_gestratificeerd()$.
+Taints van posten groter of gelijk aan het interval worden niet doorgegeven in $k\_laag$
+en worden niet geprojecteerd.
+De gecontroleerde bedragen worden samen doorgegeven in $waarde\_hoog$,
+en indien het niet-gecorrigeerde foutbedragen betreft ook samen in $fout\_hoog$.
 
 ### Wijze van evaluatie door Stapp
 
@@ -161,8 +213,14 @@ $evalueer\_geldsteek\_gestratificeerd()$ met model = binomiaal,
 omdat de binomiale verdeling
 minder conservatief is dan de Poisson-verdeling.
 
-### Hoe $n$ en $k$ om te zetten naar invoer voor Stapp
+### Hoe een dusdanig invoerbestand voor Stapp te maken dat we weten hoe Stapp dit weer zal doorgeven aan $evalueer\_geldsteek\_gestratificeerd()$
 
+We mikken hier, om het simpel te houden, op een situatie waar Stapp
+geen posten groter dan het interval als onderdeel van het hoogstratum
+zal herkennen.
+
+Dit betekent dat het aantal posten in $n_laag$ gelijk zal zijn
+aan het aantal te trekken posten.
 De gebruikerssmoel van Stapp maakt het mogelijk om direct het aantal
 te trekken posten te kiezen, dus we kunnen $n$ rechtstreeks zonder
 verdere bewerking invoeren in Stapp. Voor $k$ ligt dat moeilijker.

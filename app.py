@@ -2,6 +2,7 @@ import contextlib
 import inspect
 import io
 import math
+import re
 import sys
 import threading
 import time
@@ -82,6 +83,9 @@ with _import_slot():
             from auditstat.geldsteek_gestratificeerd.projecteer_geldsteek_gestratificeerd import (  # pyrefly: ignore[missing-import]
                 projecteer_geldsteek_gestratificeerd,
                 scenario_label,
+            )
+            from auditstat.geldsteek_gestratificeerd.schema_stapp import (  # pyrefly: ignore[missing-import]
+                teken_werkverdeling_stapp,
             )
             from auditstat.geldsteek_gestratificeerd.utils import (  # pyrefly: ignore[missing-import]
                 foutloze_posten_equivalent,
@@ -2530,11 +2534,18 @@ def _toon_stapp_voorbeeld() -> None:
     # De tekst staat in uitleg_stapp_voorbeeld.qmd (gewoon te bewerken).
     with _kol_uitleg.popover("uitleg"):
         try:
-            st.markdown(
-                (Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd").read_text(
-                    encoding="utf-8"
-                )
-            )
+            _stapp_tekst = (
+                Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd"
+            ).read_text(encoding="utf-8")
+            # Het qmd bevat een figuurblok; de app tekent dat zelf.
+            _stapp_delen = re.split(r"```\{python\}.*?```", _stapp_tekst, flags=re.S)
+            for _i, _deel in enumerate(_stapp_delen):
+                if _i > 0:
+                    _fig_stapp = teken_werkverdeling_stapp()
+                    st.pyplot(_fig_stapp)
+                    st.caption("Figuur: werkverdeling tussen de auditor, Stapp en auditstat.")
+                    plt.close(_fig_stapp)
+                st.markdown(_deel)
         except OSError:
             st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
     st.caption(
