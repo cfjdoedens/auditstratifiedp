@@ -85,6 +85,7 @@ with _import_slot():
                 scenario_label,
             )
             from auditstat.geldsteek_gestratificeerd.schema_stapp import (  # pyrefly: ignore[missing-import]
+                teken_vergelijking_stapp,
                 teken_werkverdeling_stapp,
             )
             from auditstat.geldsteek_gestratificeerd.utils import (  # pyrefly: ignore[missing-import]
@@ -2537,15 +2538,27 @@ def _toon_stapp_voorbeeld() -> None:
             _stapp_tekst = (
                 Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd"
             ).read_text(encoding="utf-8")
-            # Het qmd bevat een figuurblok; de app tekent dat zelf.
-            _stapp_delen = re.split(r"```\{python\}.*?```", _stapp_tekst, flags=re.S)
-            for _i, _deel in enumerate(_stapp_delen):
-                if _i > 0:
-                    _fig_stapp = teken_werkverdeling_stapp()
-                    st.pyplot(_fig_stapp)
-                    st.caption("Figuur: werkverdeling tussen de auditor, Stapp en auditstat.")
-                    plt.close(_fig_stapp)
-                st.markdown(_deel)
+            # Het qmd bevat figuurblokken; de app tekent die zelf (op label).
+            _stapp_figuren = {
+                "fig-werkverdeling-stapp": teken_werkverdeling_stapp,
+                "fig-vergelijking-stapp": teken_vergelijking_stapp,
+            }
+            _stapp_delen = re.split(r"(```\{python\}.*?```)", _stapp_tekst, flags=re.S)
+            _stapp_fignr = 0
+            for _deel in _stapp_delen:
+                if _deel.startswith("```{python}"):
+                    _lbl = re.search(r"#\|\s*label:\s*(\S+)", _deel)
+                    _cap = re.search(r'#\|\s*fig-cap:\s*"(.*)"', _deel)
+                    _teken = _stapp_figuren.get(_lbl.group(1)) if _lbl else None
+                    if _teken is not None:
+                        _stapp_fignr += 1
+                        _fig_stapp = _teken()
+                        st.pyplot(_fig_stapp)
+                        if _cap:
+                            st.caption(f"Figuur {_stapp_fignr}: {_cap.group(1)}")
+                        plt.close(_fig_stapp)
+                else:
+                    st.markdown(_deel)
         except OSError:
             st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
     st.caption(

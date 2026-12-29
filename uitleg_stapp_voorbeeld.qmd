@@ -107,6 +107,17 @@ invoer voor Stapp.
 Om vervolgens het resultaat van beide stromen te vergelijken.
 Deze functionaliteit is hier in de auditstat app ingebouwd.
 
+In een plaatje ziet dat er als volgt uit.
+
+```{python}
+#| label: fig-vergelijking-stapp
+#| echo: false
+#| fig-cap: "Dezelfde invoer langs twee paden: direct met auditstat en via Stapp. De maximale fout over de samengenomen strata moet gelijk zijn."
+from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_vergelijking_stapp
+
+fig = teken_vergelijking_stapp()
+```
+
 ### Wijze van trekking door Stapp
 
 Het is van belang om te weten hoe Stapp de steekproefposten trekt.
