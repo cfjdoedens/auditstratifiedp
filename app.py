@@ -2331,59 +2331,36 @@ def _toon_eval_rapport(res: dict) -> None:
         )
 
 
-STAPP_VARIANTEN = {
-    "even grote posten, dezelfde taint k/n, eventueel \u00e9\u00e9n hoogpost (zoals in de uitleg)": "gelijke_posten",
-    "gelijke taints, \u00e9\u00e9n hoogpost (voor vergelijking met Stapp)": "gelijk",
-    "enkele foute posten, meerdere hoogposten (realistischer)": "gespreid",
-}
-
-
-def _kies_stapp_variant(sleutel: str) -> str:
-    """Keuze van de variant; geeft 'gelijke_posten', 'gelijk' of 'gespreid'."""
-    label = st.radio(
-        "variant",
-        list(STAPP_VARIANTEN),
-        key=sleutel,
-        help="Even grote posten: zoals beschreven in de uitleg; alle posten van "
-        "het laagstratum zijn even groot (hele euro's) en hebben dezelfde "
-        "taint k/n, niet afgerond. Gelijke taints: elke getrokken laagpost krijgt dezelfde taint "
-        "(k/n) en het hoogstratum is \u00e9\u00e9n post, zodat elke manier "
-        "waarop Stapp de taints samenvat dezelfde k geeft. Gespreid: enkele "
-        "foute posten met verschillende taints en meerdere hoogposten.",
-    )
-    return STAPP_VARIANTEN[label]
+# Het Stapp-voorbeeld heeft altijd even grote laagposten met dezelfde taint k/n
+# en geen hoogposten.
+STAPP_VARIANT = "gelijke_posten"
 
 
 def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
     """Aantallen, seed, knop en resultaat van een Stapp-voorbeeld."""
-    variant = _kies_stapp_variant(f"{p}_variant")
+    variant = STAPP_VARIANT
     sleutel = abs(hash((tuple(invoer["naam"]), tuple(invoer["n_laag"]), variant)))
     voorstel = standaard_aantallen(invoer, variant)
     st.markdown("#### aantal posten in de massa")
     st.caption(
-        "Het aantal posten waaruit wordt getrokken. Bij de variant even grote "
-        "posten is elke laagpost even groot (hele euro's) en moet het aantal "
-        "groter zijn dan n_laag; de niet-getrokken posten tellen op tot "
-        "waarde_laag. Anders zijn de bedragen fictief (lognormaal, in hele "
-        "centen) en tellen ze op tot de waarde van het stratum. Het "
-        "hoogstratum wordt volledig beoordeeld."
+        "Het aantal posten waaruit wordt getrokken. Elke post is even groot "
+        "(hele euro's) en het aantal moet groter zijn dan n_laag; de "
+        "niet-getrokken posten tellen op tot waarde_laag. Alle posten hebben "
+        "dezelfde taint k/n. Er zijn geen hoogposten."
     )
     aantallen = st.data_editor(
         voorstel,
         key=f"{p}_aantallen_{sleutel}",
         hide_index=True,
         width="stretch",
-        disabled=["naam"] + (["aantal_massa_hoog"] if variant in ("gelijk", "gelijke_posten") else []),
+        disabled=["naam"],
         column_config={
             "naam": "stratum",
             "aantal_massa_laag": st.column_config.NumberColumn(
                 "posten in massa (laag)", min_value=1, step=1,
                 help="Moet minstens n_laag zijn.",
             ),
-            "aantal_massa_hoog": st.column_config.NumberColumn(
-                "posten in massa (hoog)", min_value=0, step=1,
-                help="Posten in het hoogstratum; alle worden beoordeeld.",
-            ),
+            "aantal_massa_hoog": None,
         },
     )
     seed = st.number_input(
@@ -2440,7 +2417,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         file_name="voorbeeld_stapp.zip",
         mime="application/zip",
         key=f"{p}_download",
-        help="Bevat per stratum een massa_<stratum>.csv (bij de varianten gelijk en even grote posten met bedrag_fout per post, anders ook getrokken_<stratum>.csv), voorbeeld.json en rapport.pdf.",
+        help="Bevat per stratum een massa_<stratum>.csv (met bedrag_fout per post), voorbeeld.json en rapport.pdf.",
     )
     _toon_lokaal_opslaan(f"lok_dl_{p}_zip", uit["zip"], "voorbeeld_stapp.zip")
 
@@ -2458,7 +2435,7 @@ def _toon_stapp_reeks() -> None:
         "seed", 0, value=1, step=1, key="stapp3_seed",
         help="Voorbeeld i gebruikt seed + i; de parametertabel gebruikt deze seed ook.",
     )
-    variant = _kies_stapp_variant("stapp3_variant")
+    variant = STAPP_VARIANT
     st.markdown("#### bereiken voor de parametertabel")
     st.caption(
         "Elke parameter wordt per voorbeeld willekeurig gekozen binnen "
@@ -2472,8 +2449,6 @@ def _toon_stapp_reeks() -> None:
         "waarde_totaal": (1_000_000.0, 50_000_000.0, "totale waarde (\u20ac)", 1_000_000.0),
         "n_per_stratum": (40, 200, "n per stratum", 10.0),
         "foutfractie": (0.0, 0.03, "foutfractie laag", 0.005),
-        "aandeel_hoog": (0.0, 0.15, "aandeel hoogstratum", 0.01),
-        "fout_hoog_aandeel": (0.0, 0.05, "foutaandeel hoogstratum", 0.01),
     }
     bereiken = {}
     for naam, (lo, hi, label, stap) in standaard.items():
@@ -2484,6 +2459,8 @@ def _toon_stapp_reeks() -> None:
         bereiken[naam] = (mn, mx)
     if st.button("parametertabel maken", key="stapp3_tabel_maken"):
         try:
+            bereiken["aandeel_hoog"] = (0.0, 0.0)
+            bereiken["fout_hoog_aandeel"] = (0.0, 0.0)
             st.session_state.stapp3_tabel = maak_parametertabel_willekeurig(
                 int(aantal), bereiken, int(seed)
             )
@@ -2503,6 +2480,8 @@ def _toon_stapp_reeks() -> None:
             "ihr": st.column_config.SelectboxColumn("ihr", options=["H", "M", "L"]),
             "ibr": st.column_config.SelectboxColumn("ibr", options=["H", "M", "L"]),
             "car": st.column_config.SelectboxColumn("car", options=["H", "M", "L"]),
+            "aandeel_hoog": None,
+            "fout_hoog_aandeel": None,
         },
     )
     if st.button("voorbeelden maken", key="stapp3_maken"):
@@ -2528,7 +2507,7 @@ def _toon_stapp_reeks() -> None:
             file_name="voorbeelden_stapp.zip",
             mime="application/zip",
             key="stapp3_download",
-            help="Een map per voorbeeld (massa_<stratum>.csv, getrokken_<stratum>.csv, voorbeeld.json, "
+            help="Een map per voorbeeld (massa_<stratum>.csv, voorbeeld.json, "
             "rapport.pdf) en overzicht.csv met parameters en uitkomsten.",
         )
         _toon_lokaal_opslaan("lok_dl_stapp3_zip", st.session_state.stapp3_zip, "voorbeelden_stapp.zip")
@@ -2568,10 +2547,10 @@ def _toon_stapp_voorbeeld() -> None:
         except OSError:
             st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
     st.caption(
-        "Maakt een fictief voorbeeld voor Stapp: een massabestand (id, bedrag; "
-        "bij de varianten even grote posten en gelijk ook bedrag_fout per post, want Stapp trekt zelf; "
-        "bij variant gespreid een apart bestand met de getrokken en "
-        "geevalueerde posten) en een PDF-rapport van deze app, samen in een zip. "
+        "Maakt een fictief voorbeeld voor Stapp: per stratum een massabestand "
+        "(id, bedrag, bedrag_fout; alle posten even groot en met dezelfde "
+        "taint, want Stapp trekt zelf; geen hoogposten) en een PDF-rapport "
+        "van deze app, samen in een zip. "
         "Niveau 1: gebaseerd op de invoertabel van de laatste evaluatie. "
         "Niveau 2: de invoertabel wordt uit parameters gemaakt. Niveau 3: "
         "meerdere voorbeelden uit een reeks parameters, in een zip."
@@ -2591,10 +2570,22 @@ def _toon_stapp_voorbeeld() -> None:
                 "het voorbeeld wordt daarop gebaseerd."
             )
             return
+        invoer1 = res["steekproeven"].copy()
+        heeft_hoog = bool(
+            (invoer1.get("waarde_hoog", 0).fillna(0) > 0).any()
+            or (invoer1.get("fout_hoog", 0).fillna(0) > 0).any()
+        )
+        if heeft_hoog:
+            invoer1["waarde_hoog"] = 0.0
+            invoer1["fout_hoog"] = 0.0
+            st.caption(
+                "Het hoogstratum uit de evaluatie wordt weggelaten: het voorbeeld "
+                "bevat alleen het laagstratum."
+            )
         _stapp_maak_en_toon(
-            res["steekproeven"],
+            invoer1,
             instellingen,
-            float(res["max_fout_convolutie_geld"]),
+            None if heeft_hoog else float(res["max_fout_convolutie_geld"]),
             "stapp1",
         )
         return
@@ -2620,14 +2611,6 @@ def _toon_stapp_voorbeeld() -> None:
         key="stapp2_fout",
         help="k per stratum is n maal deze fractie (som van de foutfracties).",
     )
-    aandeel_hoog = c5.number_input(
-        "aandeel hoogstratum", 0.0, 0.99, 0.0, 0.05, key="stapp2_hoog",
-        help="Deel van de waarde van elk stratum dat hoogstratum is (volledig beoordeeld).",
-    )
-    fout_hoog = c6.number_input(
-        "fout in hoogstratum (aandeel)", 0.0, 1.0, 0.0, 0.01, key="stapp2_fouthoog",
-        help="Deel van de waarde van het hoogstratum dat fout is.",
-    )
     c7, c8, c9, c10 = st.columns(4)
     mat = c7.number_input(
         "materialiteit (fractie)", 0.0001, 0.99, 0.01, 0.005, format="%.4f",
@@ -2647,7 +2630,7 @@ def _toon_stapp_voorbeeld() -> None:
     try:
         invoer = maak_invoertabel_uit_parameters(
             int(aantal_strata), float(waarde_totaal), int(n_per), float(foutfractie),
-            float(aandeel_hoog), float(fout_hoog), float(mat), ihr, ibr, car,
+            0.0, 0.0, float(mat), ihr, ibr, car,
         )
     except ValueError as e:
         st.error(str(e))
