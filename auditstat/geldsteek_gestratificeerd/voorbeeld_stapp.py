@@ -597,10 +597,11 @@ def voorbeeld_samenvatting(voorbeeld: dict) -> dict:
     }
     return {
         "uitleg": (
-            "Fictief voorbeeld van auditstat. massa.csv: alle posten van de "
-            "massa (bij variant 'gelijk' met een foutbedrag per post, en dan "
-            "zonder getrokken.csv: Stapp trekt zelf). getrokken.csv (variant "
-            "'gespreid'): de getrokken en geevalueerde posten, "
+            "Fictief voorbeeld van auditstat. massa_<stratum>.csv: alle posten "
+            "van de massa van dat stratum (bij de varianten 'gelijk' en "
+            "'gelijke_posten' met een foutbedrag per post, en dan zonder "
+            "getrokken-bestanden: Stapp trekt zelf). getrokken_<stratum>.csv "
+            "(variant 'gespreid'): de getrokken en geevalueerde posten, "
             "inclusief alle posten van het hoogstratum. Bedragen in euro, "
             "';' als scheidingsteken en ',' als decimaalteken. Het stratum "
             "is af te lezen aan het voorvoegsel van de id. Variant 'gelijk': alle "
@@ -622,14 +623,29 @@ def voorbeeld_samenvatting(voorbeeld: dict) -> dict:
     }
 
 
+def _per_stratum(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Splits een tabel met kolom ``id`` per stratum (het voorvoegsel voor het eerste '-')."""
+    voorvoegsel = df["id"].str.split("-", n=1).str[0]
+    return {
+        v: df[voorvoegsel == v] for v in dict.fromkeys(voorvoegsel.tolist())
+    }
+
+
 def maak_voorbeeld_zip(voorbeeld: dict, pdf: bytes | None = None) -> bytes:
-    """Zip met massa.csv, getrokken.csv, voorbeeld.json en (optioneel) het rapport."""
+    """Zip met per stratum een massa- en getrokken-bestand, voorbeeld.json en (optioneel) het rapport.
+
+    Bestandsnamen: ``massa_<stratum>.csv`` en ``getrokken_<stratum>.csv``
+    (alleen als de massa geen ``bedrag_fout`` bevat), zodat Stapp de
+    strata afzonderlijk kan inlezen.
+    """
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         precies = voorbeeld.get("variant") == "gelijke_posten"
-        z.writestr("massa.csv", _csv(voorbeeld["massa"], precies))
+        for naam, deel in _per_stratum(voorbeeld["massa"]).items():
+            z.writestr(f"massa_{naam}.csv", _csv(deel, precies))
         if "bedrag_fout" not in voorbeeld["massa"].columns:
-            z.writestr("getrokken.csv", _csv(voorbeeld["getrokken"], precies))
+            for naam, deel in _per_stratum(voorbeeld["getrokken"]).items():
+                z.writestr(f"getrokken_{naam}.csv", _csv(deel, precies))
         z.writestr(
             "voorbeeld.json",
             json.dumps(voorbeeld_samenvatting(voorbeeld), indent=2, ensure_ascii=False),

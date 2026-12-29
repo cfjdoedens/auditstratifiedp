@@ -108,8 +108,14 @@ def test_zip_bevat_bestanden_met_juiste_kolommen(invoer):
     v = genereer_voorbeeld_stapp(invoer, seed=1)
     data = maak_voorbeeld_zip(v, pdf=b"%PDF-test")
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        assert sorted(z.namelist()) == ["massa.csv", "rapport.pdf", "voorbeeld.json"]
-        assert z.read("massa.csv").decode().splitlines()[0] == "id;bedrag;bedrag_fout"
+        namen = sorted(z.namelist())
+        assert namen == [
+            *(f"massa_{n}.csv" for n in sorted(v["strata"]["id_voorvoegsel"])),
+            "rapport.pdf",
+            "voorbeeld.json",
+        ]
+        eerste = [n for n in namen if n.startswith("massa_")][0]
+        assert z.read(eerste).decode().splitlines()[0] == "id;bedrag;bedrag_fout"
         info = json.loads(z.read("voorbeeld.json"))
     assert info["aantal_posten_getrokken"] == len(v["getrokken"])
     assert info["uitkomst_auditstat"]["max_fout_convolutie"]["euro"] > 0
@@ -174,8 +180,11 @@ def test_voorbeeldreeks_zip_met_mappen_en_overzicht():
         namen = z.namelist()
         assert "overzicht.csv" in namen
         for i in (1, 2, 3):
-            for f in ("massa.csv", "voorbeeld.json", "rapport.pdf"):
+            for f in ("voorbeeld.json", "rapport.pdf"):
                 assert f"voorbeeld_{i:02d}/{f}" in namen
+            assert any(
+                n.startswith(f"voorbeeld_{i:02d}/massa_") for n in namen
+            )
         assert len(z.read("overzicht.csv").decode().splitlines()) == 4
 
 
@@ -288,7 +297,8 @@ def test_gelijk_geeft_foutbedrag_per_post_in_massa_en_geen_getrokken_csv(invoer)
     assert np.allclose(a["bedrag_fout"], a["bedrag"] * t, atol=0.005)
     assert (massa["bedrag_fout"] <= massa["bedrag"]).all()
     namen = zipfile.ZipFile(io.BytesIO(maak_voorbeeld_zip(v))).namelist()
-    assert "getrokken.csv" not in namen and "massa.csv" in namen
+    assert not any(n.startswith("getrokken") for n in namen)
+    assert any(n.startswith("massa_") for n in namen)
 
 
 @pytest.fixture
@@ -341,8 +351,10 @@ def test_gelijke_posten_csv_rondt_foutbedrag_niet_af(invoer_gelijke_posten):
         invoer_gelijke_posten, seed=2, variant="gelijke_posten"
     )
     z = zipfile.ZipFile(io.BytesIO(maak_voorbeeld_zip(v)))
-    assert "getrokken.csv" not in z.namelist()
-    regels = z.read("massa.csv").decode().splitlines()
+    assert not any(n.startswith("getrokken") for n in z.namelist())
+    regels = z.read(
+        [n for n in z.namelist() if n.startswith("massa_")][0]
+    ).decode().splitlines()
     foutbedrag = regels[1].split(";")[2]
     assert len(foutbedrag.split(",")[1]) > 2
 
@@ -371,3 +383,20 @@ def test_gelijke_posten_aantal_in_massa_moet_groter_zijn_dan_n(
         genereer_voorbeeld_stapp(
             invoer_gelijke_posten, aantallen, variant="gelijke_posten"
         )
+
+
+def test_zip_heeft_per_stratum_een_bestand(invoer):
+    for variant in ("gespreid", "gelijk"):
+        v = genereer_voorbeeld_stapp(invoer, seed=3, variant=variant)
+        z = zipfile.ZipFile(io.BytesIO(maak_voorbeeld_zip(v)))
+        voorvoegsels = list(v["strata"]["id_voorvoegsel"])
+        assert len(voorvoegsels) >= 2
+        for vv in voorvoegsels:
+            massa = pd.read_csv(io.BytesIO(z.read(f"massa_{vv}.csv")), sep=";")
+            assert massa["id"].str.startswith(f"{vv}-").all()
+            assert f"getrokken_{vv}.csv" in z.namelist() or variant == "gelijk"
+        totaal = sum(
+            len(pd.read_csv(io.BytesIO(z.read(f"massa_{vv}.csv")), sep=";"))
+            for vv in voorvoegsels
+        )
+        assert totaal == len(v["massa"])

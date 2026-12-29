@@ -2440,7 +2440,7 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         file_name="voorbeeld_stapp.zip",
         mime="application/zip",
         key=f"{p}_download",
-        help="Bevat massa.csv (bij variant gelijk met bedrag_fout per post, anders ook getrokken.csv), voorbeeld.json en rapport.pdf.",
+        help="Bevat per stratum een massa_<stratum>.csv (bij de varianten gelijk en even grote posten met bedrag_fout per post, anders ook getrokken_<stratum>.csv), voorbeeld.json en rapport.pdf.",
     )
     _toon_lokaal_opslaan(f"lok_dl_{p}_zip", uit["zip"], "voorbeeld_stapp.zip")
 
@@ -2528,7 +2528,7 @@ def _toon_stapp_reeks() -> None:
             file_name="voorbeelden_stapp.zip",
             mime="application/zip",
             key="stapp3_download",
-            help="Een map per voorbeeld (massa.csv, getrokken.csv, voorbeeld.json, "
+            help="Een map per voorbeeld (massa_<stratum>.csv, getrokken_<stratum>.csv, voorbeeld.json, "
             "rapport.pdf) en overzicht.csv met parameters en uitkomsten.",
         )
         _toon_lokaal_opslaan("lok_dl_stapp3_zip", st.session_state.stapp3_zip, "voorbeelden_stapp.zip")
