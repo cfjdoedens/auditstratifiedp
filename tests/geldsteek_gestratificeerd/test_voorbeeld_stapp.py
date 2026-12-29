@@ -342,14 +342,16 @@ def test_gelijke_posten_waarde_laag_is_som_van_niet_getrokken_posten(
             invoer_gelijke_posten.set_index("naam").loc[naam, "waarde_laag"]
         )
         real = v["steekproeven"].set_index("naam").loc[naam, "waarde_laag"]
+        # De massa is wat Stapp krijgt: samen waarde_laag. Stapp geeft zelf
+        # de som van de niet-getrokken posten door aan de evaluatie.
+        assert totaal == pytest.approx(gevraagd, rel=0.001)
         assert real == pytest.approx(totaal - getrokken)
-        assert real == pytest.approx(gevraagd, rel=0.001)
+        assert real < gevraagd
 
 
 def test_gelijke_posten_csv_rondt_foutbedrag_niet_af(invoer_gelijke_posten):
-    v = genereer_voorbeeld_stapp(
-        invoer_gelijke_posten, seed=2, variant="gelijke_posten"
-    )
+    invoer = invoer_gelijke_posten.assign(n_laag=[70, 60])
+    v = genereer_voorbeeld_stapp(invoer, seed=2, variant="gelijke_posten")
     z = zipfile.ZipFile(io.BytesIO(maak_voorbeeld_zip(v)))
     assert not any(n.startswith("getrokken") for n in z.namelist())
     regels = z.read(

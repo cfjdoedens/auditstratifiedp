@@ -2343,10 +2343,12 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
     voorstel = standaard_aantallen(invoer, variant)
     st.markdown("#### aantal posten in de massa")
     st.caption(
-        "Het aantal posten waaruit wordt getrokken. Elke post is even groot "
-        "(hele euro's) en het aantal moet groter zijn dan n_laag; de "
-        "niet-getrokken posten tellen op tot waarde_laag. Alle posten hebben "
-        "dezelfde taint k/n. Er zijn geen hoogposten."
+        "Het aantal posten N waaruit wordt getrokken; het moet groter zijn "
+        "dan n_laag. Alle N posten samen vormen de massa en tellen op tot "
+        "waarde_laag: elke post is waarde_laag / N. Alle posten hebben dezelfde "
+        "taint k/n. Er zijn geen hoogposten. Stapp geeft aan "
+        "evalueer_geldsteek_gestratificeerd() een andere waarde_laag door: de "
+        "som van de niet-getrokken posten, (N - n) maal de postwaarde."
     )
     aantallen = st.data_editor(
         voorstel,
@@ -2400,8 +2402,9 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
     c3.metric(
         "maximale fout op de bestanden (\u20ac)",
         _nl(float(v["resultaat"]["max_fout_convolutie_geld"]), 2),
-        help="Berekend met de gerealiseerde waarden uit de bestanden; door het "
-        "afronden op centen wijkt dit iets af van de evaluatie van de invoertabel"
+        help="Berekend zoals Stapp het doet: met de waarde_laag van de "
+        "niet-getrokken posten. Die is kleiner dan de waarde_laag van de "
+        "invoertabel, dus dit wijkt af van de evaluatie van de invoertabel"
         + (
             f" ({_nl(uit['max_fout_oorspronkelijk'], 2)})."
             if uit["max_fout_oorspronkelijk"] is not None

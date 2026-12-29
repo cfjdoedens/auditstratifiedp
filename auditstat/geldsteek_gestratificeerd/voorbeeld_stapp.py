@@ -31,15 +31,18 @@ Varianten (``variant``):
   ``fout_hoog``. Dan geven de som van de taints, de gemiddelde taint maal ``n``
   en de geldgewogen fractie maal ``n`` dezelfde ``k``.
 * ``"gelijke_posten"``: volgt de uitleg in ``uitleg_stapp_voorbeeld.qmd``. Alle
-  posten van het laagstratum zijn even groot (een geheel aantal euro's), alle
+  posten van het laagstratum zijn even groot en tellen samen op tot
+  ``waarde_laag`` (elke post is ``waarde_laag / N``, afgerond op een cent), alle
   posten hebben dezelfde taint ``k_laag / n_laag`` (niet afgerond; het
   foutbedrag per post is ``bedrag * k_laag / n_laag``). Het interval is de totale
   massa van het stratum (laag plus eventuele hoogpost) gedeeld door ``n_laag``;
   een hoogpost moet groter zijn dan dat interval, anders volgt een
   ``ValueError``. Het aantal posten in de massa moet groter zijn dan ``n_laag``.
-  Zoals Stapp is ``waarde_laag`` de som van de niet-getrokken laagposten; die is
-  dus ``(N - n) * bedrag`` en wijkt iets af van de gevraagde waarde (afronden op
-  hele euro's per post). Raakt het interval de hoogpost, dan is het gerealiseerde
+  Het voorbeeld bevat dus de massa, zoals Stapp die krijgt. Wat Stapp daarna aan
+  ``evalueer_geldsteek_gestratificeerd`` doorgeeft, is een andere ``waarde_laag``:
+  de som van de niet-getrokken laagposten, ``(N - n) * bedrag``. De uitkomst in
+  ``steekproeven`` en ``voorbeeld.json`` gebruikt die waarde en wijkt dus af van
+  de evaluatie van de oorspronkelijke invoertabel. Raakt het interval de hoogpost, dan is het gerealiseerde
   ``n_laag`` kleiner dan gevraagd (die trekking valt op de hoogpost).
 * ``"gespreid"``: realistischer; enkele foute posten met scheef verdeelde
   taints en meerdere hoogposten (zie hierboven).
@@ -294,13 +297,13 @@ def _laag_gelijke_posten(rij, aantal_massa, rng, prefix, waarde_hoog_cent):
             f"Stratum '{rij['naam']}': het aantal posten in de massa "
             f"({aantal_massa}) moet groter zijn dan n_laag ({n})."
         )
-    post_euro = int(round(float(rij["waarde_laag"]) / (aantal_massa - n)))
-    if post_euro < 1:
+    # Alle N posten samen vormen de massa: elke post is waarde_laag / N.
+    bedrag = int(round(float(rij["waarde_laag"]) * 100 / aantal_massa))
+    if bedrag < 1:
         raise ValueError(
             f"Stratum '{rij['naam']}': bij {aantal_massa} posten is een post "
-            "kleiner dan een euro; kies minder posten in de massa."
+            "kleiner dan een cent; kies minder posten in de massa."
         )
-    bedrag = post_euro * 100
     bedragen = np.full(aantal_massa, bedrag, dtype=np.int64)
     ids = [f"{prefix}-{i + 1:06d}" for i in range(aantal_massa)]
     taint = k / n if n > 0 else 0.0
