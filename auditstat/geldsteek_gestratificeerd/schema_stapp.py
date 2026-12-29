@@ -120,8 +120,8 @@ def teken_werkverdeling_stapp():
 
 def teken_vergelijking_stapp():
     """Twee paden vanuit dezelfde auditstat-invoer naar één maximale fout."""
-    fig, ax = plt.subplots(figsize=(12.0, 5.6))
-    ax.set_xlim(0, 13)
+    fig, ax = plt.subplots(figsize=(13.0, 5.6))
+    ax.set_xlim(0, 14.6)
     ax.set_ylim(0, 6)
     ax.axis("off")
 
@@ -141,36 +141,42 @@ def teken_vergelijking_stapp():
         "evalueer_geldsteek_gestratificeerd()\nop de strata-invoer",
         _GROEN, _GROEN_RAND, fontsize=9,
     )
-    _pijl(ax, (8.2, 4.7), (9.2, 4.7))
-    _doos(ax, 9.2, 4.2, 3.7, 1.0, "maximale fout\nover alle strata", "white", _GROEN_RAND)
+    _pijl(ax, (8.2, 4.7), (10.8, 4.7))
+    _doos(ax, 10.8, 4.2, 3.6, 1.0, "maximale fout\nover alle strata", "white", _GROEN_RAND)
 
     # Pad 2: via Stapp.
     ax.text(3.2, 3.35, "pad 2: via Stapp", fontsize=10,
             fontweight="bold", color=_BLAUW_RAND, va="center")
-    _pijl(ax, (2.9, 2.4), (3.6, 1.7))
+    _pijl(ax, (2.9, 2.4), (3.5, 1.7))
     _doos(
-        ax, 3.6, 0.6, 2.0, 2.3,
+        ax, 3.5, 0.6, 1.9, 2.3,
         "genereren van\nequivalente\nStapp-invoer\n(auditstat app):\nmassa en\nfoutbedragen\nper post",
         _GRIJS, _GRIJS_RAND, fontsize=8.5,
     )
-    _pijl(ax, (5.6, 1.75), (6.1, 1.75))
+    _pijl(ax, (5.4, 1.75), (5.75, 1.75))
     _doos(
-        ax, 6.1, 0.6, 2.0, 2.3,
+        ax, 5.75, 0.6, 1.9, 2.3,
         "Stapp\ntrekt, controleert\nen evalueert\nper stratum",
         _BLAUW, _BLAUW_RAND, fontsize=8.5,
     )
-    _pijl(ax, (8.1, 1.75), (8.6, 1.75))
+    _pijl(ax, (7.65, 1.75), (8.0, 1.75))
     _doos(
-        ax, 8.6, 0.6, 2.2, 2.3,
+        ax, 8.0, 0.6, 1.9, 2.3,
         "Stapp geeft\nparameters door\naan evalueer_\ngeldsteek_\ngestratificeerd()",
         _GROEN, _GROEN_RAND, fontsize=8.5,
     )
-    _pijl(ax, (10.8, 1.75), (11.3, 1.75))
-    _doos(ax, 11.3, 1.25, 1.6, 1.0, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5)
+    _pijl(ax, (9.9, 1.75), (10.25, 1.75))
+    _doos(
+        ax, 10.25, 1.2, 1.9, 1.1,
+        "evalueer_geldsteek_\ngestratificeerd()\nop de strata-invoer",
+        _GROEN, _GROEN_RAND, fontsize=8.5,
+    )
+    _pijl(ax, (12.15, 1.75), (12.5, 1.75))
+    _doos(ax, 12.5, 1.25, 1.9, 1.0, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5)
 
     # Vergelijking.
-    _pijl(ax, (11.05, 4.2), (11.05, 3.2), kleur="#a33")
-    _pijl(ax, (12.1, 2.25), (12.1, 3.2), kleur="#a33")
-    ax.text(11.6, 2.95, "gelijk?", ha="center", va="center", fontsize=11,
+    _pijl(ax, (12.8, 4.2), (12.8, 3.2), kleur="#a33")
+    _pijl(ax, (14.2, 2.25), (14.2, 3.2), kleur="#a33")
+    ax.text(13.5, 2.95, "gelijk?", ha="center", va="center", fontsize=11,
             fontweight="bold", color="#a33")
     return fig
