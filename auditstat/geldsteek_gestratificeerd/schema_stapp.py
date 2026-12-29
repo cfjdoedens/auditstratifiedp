@@ -135,14 +135,17 @@ def teken_vergelijking_stapp():
     # Pad 1: direct auditstat.
     ax.text(3.2, 5.7, "pad 1: direct met auditstat", fontsize=10,
             fontweight="bold", color=_GROEN_RAND, va="center")
-    _pijl(ax, (2.9, 3.6), (3.6, 4.7))
+    ax.plot([2.9, 3.5], [3.6, 4.7], color="#333333", linewidth=1.6)
+    _pijl(ax, (3.5, 4.7), (10.25, 4.7))
+    ax.text(6.9, 4.85, "rechtstreeks, zonder Stapp", ha="center", va="bottom",
+            fontsize=8.5, color="#333333")
     _doos(
-        ax, 3.6, 4.2, 4.6, 1.0,
-        "evalueer_geldsteek_gestratificeerd()\nop de strata-invoer",
-        _GROEN, _GROEN_RAND, fontsize=9,
+        ax, 10.25, 4.15, 1.9, 1.1,
+        "evalueer_geldsteek_\ngestratificeerd()\nop de strata-invoer",
+        _GROEN, _GROEN_RAND, fontsize=8.5,
     )
-    _pijl(ax, (8.2, 4.7), (10.8, 4.7))
-    _doos(ax, 10.8, 4.2, 3.6, 1.0, "maximale fout\nover alle strata", "white", _GROEN_RAND)
+    _pijl(ax, (12.15, 4.7), (12.5, 4.7))
+    _doos(ax, 12.5, 4.2, 1.9, 1.0, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5)
 
     # Pad 2: via Stapp.
     ax.text(3.2, 3.35, "pad 2: via Stapp", fontsize=10,
