@@ -5,6 +5,8 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    # Geldt alleen voor de looptijd na toewijzing van een runner, niet voor de wachttijd.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
