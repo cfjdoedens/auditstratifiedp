@@ -7,6 +7,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Geldt alleen voor de looptijd na toewijzing van een runner, niet voor de wachttijd.
     timeout-minutes: 20
+    # macOS-runners zijn vaak niet beschikbaar: een mislukte macOS-job maakt de run niet rood.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix:
