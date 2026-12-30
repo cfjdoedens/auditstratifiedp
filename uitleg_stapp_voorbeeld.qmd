@@ -61,7 +61,7 @@ We zien hierin de volgende elementen:
 
 - aanleveren door de auditor van de juiste parameters en data aan Stapp
 - verwerking door Stapp van enkelvoudige steekproeven
-- voor 1 of meer door Stapp verwerkte steekproeven, stratificatie door:
+- voor 1 of meer door Stapp verwerkte steekproeven, samenvoegen door:
   + aanleveren van de juiste parameters door Stapp aan $evalueer\_geldsteek\_gestratificeerd()$
   + betrouwbare evaluatie van de afzonderlijke strata door $evalueer\_geldsteek\_gestratificeerd()$
   + convolutie door $evalueer\_geldsteek\_gestratificeerd()$.
@@ -219,8 +219,7 @@ kunnen maken.
 Op dit moment roept Stapp $evalueer\_geldsteek\_gestratificeerd()$
 aan met de parameter model = poisson.
 Een eenvoudige verbetering nu direct toe te passen,
-is daarom het aanroepen van
-$evalueer\_geldsteek\_gestratificeerd()$ met model = binomiaal,
+is daarom het aanroepen met model = binomiaal,
 omdat de binomiale verdeling
 minder conservatief is dan de Poisson-verdeling.
 
@@ -230,18 +229,19 @@ We mikken hier, om het simpel te houden, op een situatie waar Stapp
 geen posten groter dan het interval als onderdeel van het hoogstratum
 zal herkennen.
 
-Dit betekent dat het aantal posten in $n_laag$ gelijk zal zijn
+Dit betekent dat het aantal posten in $n\_laag$ gelijk zal zijn
 aan het aantal te trekken posten.
 De gebruikerssmoel van Stapp maakt het mogelijk om direct het aantal
 te trekken posten te kiezen, dus we kunnen $n$ rechtstreeks zonder
 verdere bewerking invoeren in Stapp. Voor $k$ ligt dat moeilijker.
 
-De $k$, de totale foutfractie, kan worden ingevoerd in Stapp via gebruik van een
-invoerbestand, namelijk de massa van fictieve posten.
-In Stapp wordt uit die massa een steekproef getrokken, en worden
-de getrokken posten met de hand door de auditor voorzien van een foutfractie.
-Wij zullen daarom een invoermassa maken van fictieve posten waar we direct
-de bijbehorende fouten aan toe zullen voegen.
+In Stapp wordt uit de ingevoerde massa posten
+een steekproef getrokken, en worden
+de getrokken posten met de hand door de auditor voorzien van een foutfractie gebaseerd op de controle van de post.
+Wij zullen daarom aan de invoermassa van fictieve posten
+automatisch de bijbehorende fouten toe voegen.
+Deze fouten kan de auditor dan invullen in Stapp, alsof het de
+fouten zijn gevonden na controle van de posten.
 
 Het invoerbestand voor Stapp geven we dan de volgende kolommen:
 
@@ -286,6 +286,8 @@ De antwoorden hierop:
   En het maakt
   transparanter hoe de invoer door Stapp wordt verwerkt. En we hebben
   minder problemen met afrondingsfouten bij posten die klein zijn.
+  En dit geeft totale grip op het voorkomen van posten die in
+  het hoogstratum komen.
 - Het aantal posten, $N$, moet minimaal groter zijn dan $n$.
   Ook is het heel fijn als er heel veel posten zijn.
   Dit om te zorgen dat
@@ -318,12 +320,12 @@ De antwoorden hierop:
 
 ### Hoe het hoogstratum om te zetten naar invoer voor Stapp
 
-Naast de vraag hoe de $n$ en $k$ betreffende het laagstratum om te zetten
-naar invoer voor Stapp hebben we ook nog de vraag hoe
-we $waarde\_hoog$ en $fout\_hoog$ van het
-hoogstratum moeten omzetten naar invoer voor Stapp.
+In eerste instantie, om het simpel te houden, bieden we aan Stapp
+geen bestand aan met daarin een hoogstratum.
+Als we dat toch nog zouden willen doen, dan geldt het volgende.
 
-Dat pakken we aan door 1 extra post aan de invoerposten voor het
+We presenteren aan Stapp het hoogstratum door
+1 extra post aan de invoerposten voor het
 laagstratum toe te voegen.
 Deze post bevat als $bedrag\_fout$ geheel $fout\_hoog$
 en als $bedrag$ $waarde\_hoog$.
@@ -336,3 +338,21 @@ Als de post kleiner is dan het interval dan geven we een waarschuwing en
 weigeren het invoerbestand voor Stapp te maken.
 Het interval kunnen we berekenen door de totale massa te berekenen als
 de som van alle posten samen, en dit bedrag te delen door $n$.
+
+### Op 1 lijn krijgen van de invoer voor Stapp en de invoer voor $evalueer\_geldsteek\_gestratificeerd()$
+
+We moeten ervoor zorgen dat we een methode hebben die ons
+
+1. de voorbeeldinvoerbestanden oplevert die we aan Stapp kunnen voeren
+1. als de parameters die, als Stapp werkt zoals bedoeld,  Stapp na verwerking van de voorbeeldinvoerbestanden door Stapp onder leiding van de auditor, doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$.
+
+In een plaatje ziet dat er als volgt uit.
+
+```{python}
+#| label: fig-gelijktrekken-stapp
+#| echo: false
+#| fig-cap: "De generator levert de bestanden voor Stapp en berekent rechtstreeks de parameters die Stapp, als het werkt zoals bedoeld, doorgeeft aan evalueer_geldsteek_gestratificeerd(). Die twee moeten gelijk zijn."
+from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_gelijktrekken_stapp
+
+fig = teken_gelijktrekken_stapp()
+```

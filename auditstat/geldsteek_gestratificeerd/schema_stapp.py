@@ -183,3 +183,68 @@ def teken_vergelijking_stapp():
     ax.text(13.5, 2.95, "gelijk?", ha="center", va="center", fontsize=11,
             fontweight="bold", color="#a33")
     return fig
+
+
+def teken_gelijktrekken_stapp():
+    """Generator: invoerbestanden voor Stapp en de verwachte doorgegeven parameters."""
+    fig, ax = plt.subplots(figsize=(13.0, 5.8))
+    ax.set_xlim(0, 14.4)
+    ax.set_ylim(0, 6.4)
+    ax.axis("off")
+
+    # Invoer en generator.
+    _doos(
+        ax, 0.1, 2.2, 2.6, 2.0,
+        "invoertabel\nvoor auditstat\n\nper stratum o.a.\nwaarde_laag, n_laag,\nk_laag",
+        _GRIJS, _GRIJS_RAND, fontsize=8.5,
+    )
+    _pijl(ax, (2.7, 3.2), (3.1, 3.2))
+    _doos(
+        ax, 3.1, 1.9, 2.6, 2.6,
+        "generator\n(auditstat app)\n\naantal posten N,\npostwaarde\nw = waarde_laag / N,\nelke post dezelfde\ntaint t = k / n",
+        _GROEN, _GROEN_RAND, fontsize=8.5,
+    )
+
+    # Pad naar Stapp.
+    ax.text(6.1, 6.1, "bestanden voor Stapp, verwerking door Stapp", fontsize=10,
+            fontweight="bold", color=_BLAUW_RAND, va="center")
+    _pijl(ax, (5.7, 4.0), (6.1, 4.9))
+    _doos(
+        ax, 6.1, 4.2, 2.6, 1.6,
+        "massa_<stratum>.csv\n\nid, bedrag, bedrag_fout\nN posten, elk w",
+        _GRIJS, _GRIJS_RAND, fontsize=8.5,
+    )
+    _pijl(ax, (8.7, 5.0), (9.1, 5.0))
+    _doos(
+        ax, 9.1, 4.2, 2.1, 1.6,
+        "Stapp\n\ntrekt n posten\nen beoordeelt ze",
+        _BLAUW, _BLAUW_RAND, fontsize=8.5,
+    )
+    _pijl(ax, (11.2, 5.0), (11.6, 5.0))
+    _doos(
+        ax, 11.6, 3.9, 2.7, 2.2,
+        "parameters door Stapp\nvoor evalueer_\ngeldsteek_gestratificeerd()\n\nwaarde_laag = (N - n) w\nn_laag = n, k_laag = k\nwaarde_hoog = n w\nfout_hoog = k w",
+        _BLAUW, _BLAUW_RAND, fontsize=8,
+    )
+
+    # Pad rechtstreeks.
+    ax.text(6.1, 0.35, "rechtstreeks berekend door de generator", fontsize=10,
+            fontweight="bold", color=_GROEN_RAND, va="center")
+    _pijl(ax, (5.7, 2.4), (6.1, 1.5))
+    _doos(
+        ax, 6.1, 0.8, 5.1, 1.4,
+        "de generator bepaalt n, k en de\nsommen van bedragen en fouten\nrechtstreeks uit de gegenereerde posten\n(voorbeeld.json en rapport.pdf)",
+        _GRIJS, _GRIJS_RAND, fontsize=8.5,
+    )
+    _pijl(ax, (11.2, 1.5), (11.6, 1.5))
+    _doos(
+        ax, 11.6, 0.4, 2.7, 2.2,
+        "verwachte parameters\nvoor evalueer_\ngeldsteek_gestratificeerd()\n\nwaarde_laag = (N - n) w\nn_laag = n, k_laag = k\nwaarde_hoog = n w\nfout_hoog = k w",
+        _GROEN, _GROEN_RAND, fontsize=8,
+    )
+
+    # Vergelijking.
+    _pijl(ax, (12.95, 3.9), (12.95, 2.6), kleur="#a33")
+    ax.text(13.1, 3.25, "gelijk?", ha="left", va="center", fontsize=11,
+            fontweight="bold", color="#a33")
+    return fig

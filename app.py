@@ -85,6 +85,7 @@ with _import_slot():
                 scenario_label,
             )
             from auditstat.geldsteek_gestratificeerd.schema_stapp import (  # pyrefly: ignore[missing-import]
+                teken_gelijktrekken_stapp,
                 teken_vergelijking_stapp,
                 teken_werkverdeling_stapp,
             )
@@ -2532,6 +2533,7 @@ def _toon_stapp_voorbeeld() -> None:
             _stapp_figuren = {
                 "fig-werkverdeling-stapp": teken_werkverdeling_stapp,
                 "fig-vergelijking-stapp": teken_vergelijking_stapp,
+                "fig-gelijktrekken-stapp": teken_gelijktrekken_stapp,
             }
             _stapp_delen = re.split(r"(```\{python\}.*?```)", _stapp_tekst, flags=re.S)
             _stapp_fignr = 0
