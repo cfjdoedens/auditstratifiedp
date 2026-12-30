@@ -614,7 +614,7 @@ def maak_sso_rapport_pdf(
     tijdstip = tijdstip or datetime.datetime.now()
     instellingen = dict(invoer.get("instellingen") or {})
     totaal = invoer.get("totaal") or {}
-    breedte = A4[0] - 4 * cm
+    breedte = A4[0] - 4 * cm - 12  # min de opvulling (2 x 6 pt) van het kader
 
     totaal_stappen = len(resultaten) + (1 if resultaat_totaal is not None else 0)
     gedaan = 0

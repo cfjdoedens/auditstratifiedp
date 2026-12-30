@@ -103,7 +103,7 @@ def maak_projectie_rapport_pdf(
     _registreer_lettertypen()
     stijlen = _stijlen()
     tijdstip = tijdstip or datetime.datetime.now()
-    breedte = A4[0] - 4 * cm
+    breedte = A4[0] - 4 * cm - 12  # min de opvulling (2 x 6 pt) van het kader
 
     instel = res["invoer"]
     kwantiel = float(instel["pessimistisch_zekerheid"])

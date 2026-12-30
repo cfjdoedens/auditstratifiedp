@@ -124,7 +124,7 @@ def maak_plan_rapport_pdf(
     _registreer_lettertypen()
     stijlen = _stijlen()
     tijdstip = tijdstip or datetime.datetime.now()
-    breedte = A4[0] - 4 * cm
+    breedte = A4[0] - 4 * cm - 12  # min de opvulling (2 x 6 pt) van het kader
 
     populatie = float((strata["waarde_laag"] + strata["waarde_hoog"]).sum())
     materialiteit_geld = materialiteit * populatie
