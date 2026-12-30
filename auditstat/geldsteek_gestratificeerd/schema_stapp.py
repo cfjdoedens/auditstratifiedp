@@ -15,7 +15,8 @@ _GRIJS_RAND = "#666666"
 
 # Verkleining van de figuren (afmetingen en letters samen): de figuren passen zo
 # op een A4-pagina en in de kolom van een HTML-pagina zonder af te lopen.
-_F = 0.68
+_B = 0.68  # schaal van de figuurafmetingen
+_F = 0.82  # schaal van letters en lijnen (assen vullen de hele figuur)
 
 
 def _doos(ax, x, y, b, h, tekst, vul, rand, fontsize=9.5 * _F, gewicht="normal", **kw):
@@ -60,10 +61,11 @@ def _pijl(ax, van, naar, kleur="#333333"):
 
 def teken_werkverdeling_stapp():
     """Werkverdeling tussen de auditor, Stapp en ``evalueer_geldsteek_gestratificeerd()``."""
-    fig, ax = plt.subplots(figsize=(12.0 * _F, 5.6 * _F))
+    fig, ax = plt.subplots(figsize=(12.0 * _B, 5.6 * _B))
     ax.set_xlim(0, 13)
     ax.set_ylim(0, 6)
     ax.axis("off")
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
 
     # Auditor.
     _doos(
@@ -124,10 +126,11 @@ def teken_werkverdeling_stapp():
 
 def teken_vergelijking_stapp():
     """Twee paden vanuit dezelfde auditstat-invoer naar één maximale fout."""
-    fig, ax = plt.subplots(figsize=(13.0 * _F, 5.6 * _F))
+    fig, ax = plt.subplots(figsize=(13.0 * _B, 5.6 * _B))
     ax.set_xlim(0, 14.6)
     ax.set_ylim(0, 6)
     ax.axis("off")
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
 
     # Gezamenlijke invoer.
     _doos(
@@ -191,10 +194,11 @@ def teken_vergelijking_stapp():
 
 def teken_gelijktrekken_stapp():
     """Generator: invoerbestanden voor Stapp en de verwachte doorgegeven parameters."""
-    fig, ax = plt.subplots(figsize=(13.0 * _F, 5.8 * _F))
+    fig, ax = plt.subplots(figsize=(13.0 * _B, 5.8 * _B))
     ax.set_xlim(0, 14.4)
     ax.set_ylim(0, 6.4)
     ax.axis("off")
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
 
     # Invoer en generator.
     _doos(
