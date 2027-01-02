@@ -185,9 +185,9 @@ def teken_vergelijking_stapp():
     # Vergelijking.
     _pijl(ax, (11.0, 5.0), (11.0, 4.75))
     _pijl(ax, (11.0, 2.3), (11.0, 2.75))
-    _pijl(ax, (10.8, 3.95), (10.8, 3.55), kleur="#a33")
-    _pijl(ax, (11.6, 3.55), (11.6, 3.95), kleur="#a33")
-    ax.text(12.3, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+    ax.plot([11.2, 11.2], [3.55, 3.95], color="#a33", linewidth=1.6 * _F,
+            linestyle=(0, (2, 2)))
+    ax.text(11.4, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig
 
