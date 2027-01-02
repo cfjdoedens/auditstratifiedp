@@ -128,6 +128,60 @@ def teken_werkverdeling_stapp():
 
 def teken_vergelijking_stapp():
     """Twee paden vanuit dezelfde auditstat-invoer naar één maximale fout."""
+    fig, ax = plt.subplots(figsize=(10.5 * _B, 4.6 * _B))
+    ax.set_xlim(0, 12.2)
+    ax.set_ylim(0, 5.6)
+    ax.axis("off")
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
+
+    _doos(
+        ax, 0.1, 1.9, 2.6, 1.8,
+        "invoer voor auditstat\n\nper stratum:\nnaam, waarde_laag,\nn_laag, k_laag, ...",
+        _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
+    )
+
+    # Pad 1: direct auditstat.
+    ax.text(3.3, 5.3, "pad 1: direct met auditstat", fontsize=10 * _F,
+            fontweight="bold", color=_GROEN_RAND, va="center")
+    ax.plot([2.7, 3.3], [3.3, 4.3], color="#333333", linewidth=1.6 * _F)
+    _pijl(ax, (3.3, 4.3), (6.9, 4.3))
+    ax.text(5.1, 4.45, "rechtstreeks, zonder Stapp", ha="center", va="bottom",
+            fontsize=8.5 * _F, color="#333333")
+
+    # Pad 2: via Stapp.
+    ax.text(3.3, 3.0, "pad 2: via Stapp", fontsize=10 * _F,
+            fontweight="bold", color=_BLAUW_RAND, va="center")
+    _pijl(ax, (2.7, 2.3), (3.3, 1.5))
+    _doos(
+        ax, 3.3, 0.85, 2.6, 1.3,
+        "Stapp\ntrekt, controleert\nen evalueert",
+        _BLAUW, _BLAUW_RAND, fontsize=8.5 * _F,
+    )
+    _pijl(ax, (5.9, 1.5), (6.9, 1.5))
+
+    # Evaluatie en uitkomst, in beide paden.
+    for y in (3.75, 0.95):
+        _doos(
+            ax, 6.9, y, 2.4, 1.1,
+            "evalueer_geldsteek_\ngestratificeerd()",
+            _GROEN, _GROEN_RAND, fontsize=8.5 * _F,
+        )
+        _pijl(ax, (9.3, y + 0.55), (9.7, y + 0.55))
+        _doos(
+            ax, 9.7, y + 0.05, 2.3, 1.0, "maximale fout\nover alle strata",
+            "white", _GROEN_RAND, fontsize=8.5 * _F,
+        )
+
+    # Vergelijking.
+    ax.plot([10.85, 10.85], [2.05, 3.8], color="#a33", linewidth=1.6 * _F,
+            linestyle=(0, (2, 2)))
+    ax.text(11.05, 2.9, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+            fontweight="bold", color="#a33")
+    return fig
+
+
+def teken_vergelijking_detail_stapp():
+    """Als teken_vergelijking_stapp, met de omzettingen en de rol van de auditor."""
     fig, ax = plt.subplots(figsize=(12.9 * _B, 6.4 * _B))
     ax.set_xlim(0, 14.5)
     ax.set_ylim(0, 6.9)
@@ -201,71 +255,5 @@ def teken_vergelijking_stapp():
     ax.plot([12.05, 12.05], [3.55, 3.95], color="#a33", linewidth=1.6 * _F,
             linestyle=(0, (2, 2)))
     ax.text(12.25, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
-            fontweight="bold", color="#a33")
-    return fig
-
-
-def teken_gelijktrekken_stapp():
-    """Generator: invoerbestanden voor Stapp en de verwachte doorgegeven parameters."""
-    fig, ax = plt.subplots(figsize=(13.0 * _B, 5.8 * _B))
-    ax.set_xlim(0, 14.4)
-    ax.set_ylim(0, 6.4)
-    ax.axis("off")
-    fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
-
-    # Invoer en generator.
-    _doos(
-        ax, 0.1, 2.2, 2.6, 2.0,
-        "invoertabel\nvoor auditstat\n\nper stratum o.a.\nwaarde_laag, n_laag,\nk_laag",
-        _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
-    )
-    _pijl(ax, (2.7, 3.2), (3.1, 3.2))
-    _doos(
-        ax, 3.1, 1.9, 2.6, 2.6,
-        "generator\n(auditstat app)\n\naantal posten N,\npostwaarde\nw = waarde_laag / N,\nelke post dezelfde\ntaint t = k / n",
-        _GROEN, _GROEN_RAND, fontsize=8.5 * _F,
-    )
-
-    # Pad naar Stapp.
-    ax.text(6.1, 6.1, "bestanden voor Stapp, verwerking door Stapp", fontsize=10 * _F,
-            fontweight="bold", color=_BLAUW_RAND, va="center")
-    _pijl(ax, (5.7, 4.0), (6.1, 4.9))
-    _doos(
-        ax, 6.1, 4.2, 2.6, 1.6,
-        "massa_<stratum>.csv\n\nid, bedrag, bedrag_fout\nN posten, elk w",
-        _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
-    )
-    _pijl(ax, (8.7, 5.0), (9.1, 5.0))
-    _doos(
-        ax, 9.1, 4.2, 2.1, 1.6,
-        "Stapp\n\ntrekt n posten\nen beoordeelt ze",
-        _BLAUW, _BLAUW_RAND, fontsize=8.5 * _F,
-    )
-    _pijl(ax, (11.2, 5.0), (11.6, 5.0))
-    _doos(
-        ax, 11.6, 3.9, 2.7, 2.2,
-        "parameters door Stapp\nvoor evalueer_\ngeldsteek_gestratificeerd()\n\nwaarde_laag = (N - n) w\nn_laag = n, k_laag = k\nwaarde_hoog = n w\nfout_hoog = k w",
-        _BLAUW, _BLAUW_RAND, fontsize=8 * _F,
-    )
-
-    # Pad rechtstreeks.
-    ax.text(6.1, 0.35, "rechtstreeks berekend door de generator", fontsize=10 * _F,
-            fontweight="bold", color=_GROEN_RAND, va="center")
-    _pijl(ax, (5.7, 2.4), (6.1, 1.5))
-    _doos(
-        ax, 6.1, 0.8, 5.1, 1.4,
-        "de generator bepaalt n, k en de\nsommen van bedragen en fouten\nrechtstreeks uit de gegenereerde posten\n(voorbeeld.json en rapport.pdf)",
-        _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
-    )
-    _pijl(ax, (11.2, 1.5), (11.6, 1.5))
-    _doos(
-        ax, 11.6, 0.4, 2.7, 2.2,
-        "verwachte parameters\nvoor evalueer_\ngeldsteek_gestratificeerd()\n\nwaarde_laag = (N - n) w\nn_laag = n, k_laag = k\nwaarde_hoog = n w\nfout_hoog = k w",
-        _GROEN, _GROEN_RAND, fontsize=8 * _F,
-    )
-
-    # Vergelijking.
-    _pijl(ax, (12.95, 3.9), (12.95, 2.6), kleur="#a33")
-    ax.text(13.1, 3.25, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig

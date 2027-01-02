@@ -111,22 +111,12 @@ invoer voor Stapp.
 Om vervolgens het resultaat van beide stromen te vergelijken.
 Deze functionaliteit is hier in de auditstat app ingebouwd.
 
-Bij die vergelijking horen twee omzettingen door de app.
-In het pad via Stapp wordt $k\_laag$ gecodeerd in de foutbedragen
-van de posten in het massabestand. De auditor voert in Stapp
-de (hier fictieve) resultaten van de controle van de getrokken posten met de hand in.
-Stapp wijst vervolgens de geldbedragen van de getrokken posten toe aan het
-hoogstratum. In het directe pad moet dat ook gebeuren: de app zet de
-invoer om door de geldbedragen van de te trekken posten aan het
-hoogstratum toe te delen. Zonder die omzetting vergelijken we twee
-verschillende invoeren.
-
 In een plaatje ziet dat er als volgt uit.
 
 ```{python}
 #| label: fig-vergelijking-stapp
 #| echo: false
-#| fig-cap: "Dezelfde invoer langs twee paden: direct met auditstat (na omzetting van de invoer door de app) en via Stapp (waar de auditor de controleresultaten invoert). De maximale fout over de samengenomen strata moet gelijk zijn."
+#| fig-cap: "Dezelfde invoer langs twee paden: direct met auditstat en via Stapp. De maximale fout over de samengenomen strata moet gelijk zijn."
 from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_vergelijking_stapp
 
 fig = teken_vergelijking_stapp()
@@ -332,7 +322,48 @@ De antwoorden hierop:
   ronden we ter vereenvoudiging af zodat elke post een
   geheel aantal euro's bevat.
 
-### Hoe het hoogstratum om te zetten naar invoer voor Stapp
+### Op 1 lijn krijgen van de invoer voor Stapp en de invoer voor $evalueer\_geldsteek\_gestratificeerd()$
+
+In het schema hierboven (figuur 2) gaat dezelfde invoer langs twee paden.
+Dat kan alleen als in beide paden de invoer gelijkwaardig is.
+We moeten ervoor zorgen dat we een methode hebben die ons
+
+1. de voorbeeldinvoerbestanden oplevert die we aan Stapp kunnen voeren
+1. de parameters die, als Stapp werkt zoals bedoeld,  Stapp na verwerking van de voorbeeldinvoerbestanden door Stapp onder leiding van de auditor, doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$.
+
+Daarvoor zet de auditstat app in beide paden de invoer om. Dat gaat als volgt.
+
+- In het pad via Stapp wordt $k\_laag$ gecodeerd in de foutbedragen
+  van de posten in het massabestand. De auditor voert in Stapp
+  de (hier fictieve) resultaten van de controle van de getrokken posten met de hand in.
+  Stapp wijst vervolgens de geldbedragen van de getrokken posten toe aan het
+  hoogstratum.
+- In het directe pad moet dat ook gebeuren: de app zet de invoer om door de
+  geldbedragen van de te trekken posten aan het hoogstratum toe te delen.
+  Zonder die omzetting vergelijken we twee verschillende invoeren.
+
+In een plaatje ziet dat er als volgt uit.
+
+```{python}
+#| label: fig-vergelijking-detail-stapp
+#| echo: false
+#| fig-cap: "Het schema van figuur 2 met de omzettingen van de invoer en de rol van de auditor. Beide paden beginnen met een omzetting door de auditstat app; in het pad via Stapp voert de auditor de controleresultaten in."
+from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_vergelijking_detail_stapp
+
+fig = teken_vergelijking_detail_stapp()
+```
+
+We nemen als uitgangspunt de invoer in de vorm van een tabel, voor $evalueer\_geldsteek\_gestratificeerd()$. We houden voor alle strata waarde_hoog op 0, en fout_hoog natuurlijk ook. Daaruit genereren we dan per stratum een bestand met de kolommen $id$, $bedrag$, en $bedrag\_fout$ voor Stapp.
+
+Als parameters voor $evalueer\_geldsteek\_gestratificeerd()$ nemen we dan de waarden over van de eerder genoemde tabel, maar we verlagen waarde_laag tot $(N - n) \cdot w$ en stellen
+$waarde\_hoog = n \cdot w$ en $fout\_hoog = k \cdot w$.
+Hierbij is $N$ het aantal posten in het massabestand van het stratum,
+$w$ de waarde van elke post ($waarde\_laag / N$ van de oorspronkelijke invoer),
+$n = n\_laag$ het aantal getrokken posten en $k = k\_laag$.
+De getrokken posten vormen zo het hoogstratum, met hun foutbedragen.
+De waarden $n\_laag$ en $k\_laag$ blijven ongewijzigd.
+
+### Nabrander: hoe het hoogstratum om te zetten naar invoer voor Stapp
 
 In eerste instantie, om het simpel te houden, bieden we aan Stapp
 geen bestand aan met daarin een hoogstratum.
@@ -352,25 +383,3 @@ Als de post kleiner is dan het interval dan geven we een waarschuwing en
 weigeren het invoerbestand voor Stapp te maken.
 Het interval kunnen we berekenen door de totale massa te berekenen als
 de som van alle posten samen, en dit bedrag te delen door $n$.
-
-### Op 1 lijn krijgen van de invoer voor Stapp en de invoer voor $evalueer\_geldsteek\_gestratificeerd()$
-
-We moeten ervoor zorgen dat we een methode hebben die ons
-
-1. de voorbeeldinvoerbestanden oplevert die we aan Stapp kunnen voeren
-1. de parameters die, als Stapp werkt zoals bedoeld,  Stapp na verwerking van de voorbeeldinvoerbestanden door Stapp onder leiding van de auditor, doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$.
-
-In een plaatje ziet dat er als volgt uit.
-
-```{python}
-#| label: fig-gelijktrekken-stapp
-#| echo: false
-#| fig-cap: "De generator levert de bestanden voor Stapp en berekent rechtstreeks de parameters die Stapp, als het werkt zoals bedoeld, doorgeeft aan evalueer_geldsteek_gestratificeerd(). Die twee moeten gelijk zijn."
-from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_gelijktrekken_stapp
-
-fig = teken_gelijktrekken_stapp()
-```
-
-We nemen als uitgangspunt de invoer in de vorm van een tabel, voor $evalueer\_geldsteek\_gestratificeerd()$. We houden voor alle strata waarde_hoog op 0, en fout_hoog natuurlijk ook. Daaruit genereren we dan per stratum een bestand met de kolommen $id$, $bedrag$, en $bedrag\_fout$ voor Stapp.
-
-Als parameters voor $evalueer\_geldsteek\_gestratificeerd()$ nemen we dan de waarden over van de eerder genoemde tabel, maar we verlagen waarde_laag
