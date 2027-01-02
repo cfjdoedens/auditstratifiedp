@@ -128,9 +128,9 @@ def teken_werkverdeling_stapp():
 
 def teken_vergelijking_stapp():
     """Twee paden vanuit dezelfde auditstat-invoer naar één maximale fout."""
-    fig, ax = plt.subplots(figsize=(12.9 * _B, 6.0 * _B))
+    fig, ax = plt.subplots(figsize=(12.9 * _B, 6.4 * _B))
     ax.set_xlim(0, 14.5)
-    ax.set_ylim(0, 6.5)
+    ax.set_ylim(0, 6.9)
     ax.axis("off")
     fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
 
@@ -142,11 +142,16 @@ def teken_vergelijking_stapp():
     )
 
     # Pad 1: direct auditstat.
-    ax.text(3.2, 6.25, "pad 1: direct met auditstat", fontsize=10 * _F,
+    ax.text(3.2, 6.65, "pad 1: direct met auditstat", fontsize=10 * _F,
             fontweight="bold", color=_GROEN_RAND, va="center")
     ax.plot([2.9, 3.5], [3.6, 5.55], color="#333333", linewidth=1.6 * _F)
-    _pijl(ax, (3.5, 5.55), (11.1, 5.55))
-    ax.text(6.9, 5.7, "rechtstreeks, zonder Stapp", ha="center", va="bottom",
+    _doos(
+        ax, 3.5, 4.85, 1.6, 1.4,
+        "omzetten invoer\n(auditstat app):\nbedragen van te\ntrekken posten\nnaar hoogstratum",
+        _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
+    )
+    _pijl(ax, (5.1, 5.55), (11.1, 5.55))
+    ax.text(8.1, 5.7, "rechtstreeks, zonder Stapp", ha="center", va="bottom",
             fontsize=8.5 * _F, color="#333333")
     _doos(
         ax, 11.1, 5.0, 1.9, 1.1,
@@ -161,7 +166,7 @@ def teken_vergelijking_stapp():
     _pijl(ax, (2.9, 2.4), (3.5, 1.7))
     _doos(
         ax, 3.5, 0.6, 1.6, 2.3,
-        "genereren van\nStapp-invoer\n(auditstat app):\nmassa en\nfoutbedragen\nper post",
+        "genereren van\nStapp-invoer\n(auditstat app):\nmassa en\nfoutbedragen\n(codeert k_laag)\nper post",
         _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
     )
     _pijl(ax, (5.1, 1.75), (5.4, 1.75))
