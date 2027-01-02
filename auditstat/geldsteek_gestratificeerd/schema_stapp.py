@@ -61,6 +61,13 @@ def _pijl(ax, van, naar, kleur="#333333"):
     )
 
 
+def _is_gelijk_teken(ax, x, y, halve_breedte=0.3, afstand=0.12):
+    """Twee korte evenwijdige lijnen (=), los van de omliggende blokken."""
+    for dy in (-afstand, afstand):
+        ax.plot([x - halve_breedte, x + halve_breedte], [y + dy, y + dy],
+                color="#a33", linewidth=2.0 * _F, solid_capstyle="butt")
+
+
 def teken_werkverdeling_stapp():
     """Werkverdeling tussen de auditor, Stapp en ``evalueer_geldsteek_gestratificeerd()``."""
     fig, ax = plt.subplots(figsize=(12.0 * _B, 5.6 * _B))
@@ -173,9 +180,8 @@ def teken_vergelijking_stapp():
         )
 
     # Vergelijking.
-    ax.plot([10.85, 10.85], [2.05, 3.8], color="#a33", linewidth=1.6 * _F,
-            linestyle=(0, (2, 2)))
-    ax.text(11.05, 2.9, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+    _is_gelijk_teken(ax, 10.85, 2.9)
+    ax.text(11.35, 2.9, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig
 
@@ -252,8 +258,7 @@ def teken_vergelijking_detail_stapp():
     # Vergelijking.
     _pijl(ax, (11.85, 5.0), (11.85, 4.75))
     _pijl(ax, (11.85, 2.3), (11.85, 2.75))
-    ax.plot([12.05, 12.05], [3.55, 3.95], color="#a33", linewidth=1.6 * _F,
-            linestyle=(0, (2, 2)))
-    ax.text(12.25, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+    _is_gelijk_teken(ax, 12.05, 3.75, afstand=0.09)
+    ax.text(12.5, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig
