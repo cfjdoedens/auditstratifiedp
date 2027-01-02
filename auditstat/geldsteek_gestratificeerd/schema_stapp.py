@@ -61,11 +61,11 @@ def _pijl(ax, van, naar, kleur="#333333"):
     )
 
 
-def _is_gelijk_teken(ax, x, y, halve_breedte=0.3, afstand=0.12):
+def _is_gelijk_teken(ax, x, y, halve_breedte=0.18, afstand=0.08):
     """Twee korte evenwijdige lijnen (=), los van de omliggende blokken."""
     for dy in (-afstand, afstand):
         ax.plot([x - halve_breedte, x + halve_breedte], [y + dy, y + dy],
-                color="#a33", linewidth=2.0 * _F, solid_capstyle="butt")
+                color="#a33", linewidth=1.5 * _F, solid_capstyle="butt")
 
 
 def teken_werkverdeling_stapp():
@@ -181,7 +181,7 @@ def teken_vergelijking_stapp():
 
     # Vergelijking.
     _is_gelijk_teken(ax, 10.85, 2.9)
-    ax.text(11.35, 2.9, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+    ax.text(11.2, 2.9, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig
 
@@ -258,7 +258,7 @@ def teken_vergelijking_detail_stapp():
     # Vergelijking.
     _pijl(ax, (11.85, 5.0), (11.85, 4.75))
     _pijl(ax, (11.85, 2.3), (11.85, 2.75))
-    _is_gelijk_teken(ax, 12.05, 3.75, afstand=0.09)
-    ax.text(12.5, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+    _is_gelijk_teken(ax, 12.05, 3.75, afstand=0.07)
+    ax.text(12.35, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig
