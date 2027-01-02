@@ -249,11 +249,11 @@ fouten zijn gevonden na controle van de posten.
 
 Het invoerbestand voor Stapp geven we dan de volgende kolommen:
 
-- id;
+- $id$;
   Een uniek kenmerk voor die post.
-- bedrag;
+- $bedrag$;
   Het geldbedrag van die post.
-- bedrag_fout;
+- $bedrag_fout$;
   Het deel in geld van $bedrag$ dat fout is bevonden.
 
 We moeten de volgende vragen beantwoorden:
@@ -290,7 +290,7 @@ De antwoorden hierop:
   En het maakt
   transparanter hoe de invoer door Stapp wordt verwerkt. En we hebben
   minder problemen met afrondingsfouten bij posten die klein zijn.
-  En dit geeft totale grip op het voorkomen van posten die in
+  En dit geeft ons een handvat om uit te sluiten dat posten in
   het hoogstratum komen.
 - Het aantal posten, $N$, moet minimaal groter zijn dan $n$.
   Ook is het heel fijn als er heel veel posten zijn.
@@ -348,18 +348,31 @@ In een plaatje ziet dat er als volgt uit.
 #| label: fig-vergelijking-detail-stapp
 #| echo: false
 #| fig-cap: "Het schema van figuur 2 met de omzettingen van de invoer en de rol van de auditor. Beide paden beginnen met een omzetting door de auditstat app; in het pad via Stapp voert de auditor de controleresultaten in."
-from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_vergelijking_detail_stapp
+from auditstat.geldsteek_gestratificeerd.schema_stapp import (
+    teken_vergelijking_detail_stapp,
+)
 
 fig = teken_vergelijking_detail_stapp()
 ```
 
 We nemen als uitgangspunt de invoer in de vorm van een tabel, voor $evalueer\_geldsteek\_gestratificeerd()$. We houden voor alle strata waarde_hoog op 0, en fout_hoog natuurlijk ook. Daaruit genereren we dan per stratum een bestand met de kolommen $id$, $bedrag$, en $bedrag\_fout$ voor Stapp.
 
-Als parameters voor $evalueer\_geldsteek\_gestratificeerd()$ nemen we dan de waarden over van de eerder genoemde tabel, maar we verlagen waarde_laag tot $(N - n) \cdot w$ en stellen
-$waarde\_hoog = n \cdot w$ en $fout\_hoog = k \cdot w$.
-Hierbij is $N$ het aantal posten in het massabestand van het stratum,
-$w$ de waarde van elke post ($waarde\_laag / N$ van de oorspronkelijke invoer),
-$n = n\_laag$ het aantal getrokken posten en $k = k\_laag$.
+Voor de parameters van $evalueer\_geldsteek\_gestratificeerd()$ gebruiken we de volgende grootheden per stratum:
+
+- $N$: het aantal posten in het massabestand van het stratum;
+- $w$: het bedrag van één post in dat massabestand. Alle posten zijn even groot,
+  dus $w$ is de oorspronkelijke $waarde\_laag$ gedeeld door $N$
+  (zo nodig afgerond, zie hierboven);
+- $n$ en $k$: de oorspronkelijke waarden van $n\_laag$ en $k\_laag$,
+  dus het aantal getrokken posten en het (gewogen) aantal fouten daarin.
+
+Als parameters nemen we dan de waarden over van de eerder genoemde tabel,
+maar met
+
+- $waarde\_laag = (N - n) \cdot w$: het bedrag van de posten die niet zijn getrokken;
+- $waarde\_hoog = n \cdot w$: het bedrag van de getrokken posten;
+- $fout\_hoog = k \cdot w$: het foutbedrag in de getrokken posten.
+
 De getrokken posten vormen zo het hoogstratum, met hun foutbedragen.
 De waarden $n\_laag$ en $k\_laag$ blijven ongewijzigd.
 
