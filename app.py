@@ -2529,6 +2529,8 @@ def _toon_stapp_voorbeeld() -> None:
             _stapp_tekst = (
                 Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd"
             ).read_text(encoding="utf-8")
+            # De YAML-kop (lang: nl voor Quarto) hoort niet in de popover.
+            _stapp_tekst = re.sub(r"\A---\n.*?\n---\n", "", _stapp_tekst, flags=re.S)
             # Het qmd bevat figuurblokken; de app tekent die zelf (op label).
             _stapp_figuren = {
                 "fig-werkverdeling-stapp": teken_werkverdeling_stapp,

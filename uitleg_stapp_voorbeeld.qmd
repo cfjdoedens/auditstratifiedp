@@ -1,3 +1,7 @@
+---
+lang: nl
+---
+
 ## Testvoorbeeld(en) voor Stapp
 
 ### Stapp
@@ -344,7 +348,7 @@ de som van alle posten samen, en dit bedrag te delen door $n$.
 We moeten ervoor zorgen dat we een methode hebben die ons
 
 1. de voorbeeldinvoerbestanden oplevert die we aan Stapp kunnen voeren
-1. als de parameters die, als Stapp werkt zoals bedoeld,  Stapp na verwerking van de voorbeeldinvoerbestanden door Stapp onder leiding van de auditor, doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$.
+1. de parameters die, als Stapp werkt zoals bedoeld,  Stapp na verwerking van de voorbeeldinvoerbestanden door Stapp onder leiding van de auditor, doorgeeft aan $evalueer\_geldsteek\_gestratificeerd()$.
 
 In een plaatje ziet dat er als volgt uit.
 
@@ -356,3 +360,7 @@ from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_gelijktrekken
 
 fig = teken_gelijktrekken_stapp()
 ```
+
+We nemen als uitgangspunt de invoer in de vorm van een tabel, voor $evalueer\_geldsteek\_gestratificeerd()$. We houden voor alle strata waarde_hoog op 0, en fout_hoog natuurlijk ook. Daaruit genereren we dan per stratum een bestand met de kolommen $id$, $bedrag$, en $bedrag\_fout$ voor Stapp.
+
+Als parameters voor $evalueer\_geldsteek\_gestratificeerd()$ nemen we dan de waarden over van de eerder genoemde tabel, maar we verlagen waarde_laag
