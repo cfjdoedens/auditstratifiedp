@@ -6,6 +6,8 @@ Gebruikt in ``uitleg_stapp_voorbeeld.qmd``.
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
+_GEEL = "#fdf1cf"
+_GEEL_RAND = "#b8860b"
 _BLAUW = "#dbe9f6"
 _BLAUW_RAND = "#2c6fa8"
 _GROEN = "#dff0d8"
@@ -126,8 +128,8 @@ def teken_werkverdeling_stapp():
 
 def teken_vergelijking_stapp():
     """Twee paden vanuit dezelfde auditstat-invoer naar één maximale fout."""
-    fig, ax = plt.subplots(figsize=(12.2 * _B, 6.0 * _B))
-    ax.set_xlim(0, 13.7)
+    fig, ax = plt.subplots(figsize=(12.9 * _B, 6.0 * _B))
+    ax.set_xlim(0, 14.5)
     ax.set_ylim(0, 6.5)
     ax.axis("off")
     fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.01)
@@ -143,51 +145,57 @@ def teken_vergelijking_stapp():
     ax.text(3.2, 6.25, "pad 1: direct met auditstat", fontsize=10 * _F,
             fontweight="bold", color=_GROEN_RAND, va="center")
     ax.plot([2.9, 3.5], [3.6, 5.55], color="#333333", linewidth=1.6 * _F)
-    _pijl(ax, (3.5, 5.55), (10.25, 5.55))
+    _pijl(ax, (3.5, 5.55), (11.1, 5.55))
     ax.text(6.9, 5.7, "rechtstreeks, zonder Stapp", ha="center", va="bottom",
             fontsize=8.5 * _F, color="#333333")
     _doos(
-        ax, 10.25, 5.0, 1.9, 1.1,
+        ax, 11.1, 5.0, 1.9, 1.1,
         "evalueer_geldsteek_\ngestratificeerd()\nop de strata-invoer",
         _GROEN, _GROEN_RAND, fontsize=8.5 * _F,
     )
-    _doos(ax, 10.25, 3.95, 1.9, 0.8, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5 * _F)
+    _doos(ax, 11.1, 3.95, 1.9, 0.8, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5 * _F)
 
     # Pad 2: via Stapp.
     ax.text(3.2, 3.35, "pad 2: via Stapp", fontsize=10 * _F,
             fontweight="bold", color=_BLAUW_RAND, va="center")
     _pijl(ax, (2.9, 2.4), (3.5, 1.7))
     _doos(
-        ax, 3.5, 0.6, 1.9, 2.3,
-        "genereren van\nequivalente\nStapp-invoer\n(auditstat app):\nmassa en\nfoutbedragen\nper post",
+        ax, 3.5, 0.6, 1.6, 2.3,
+        "genereren van\nStapp-invoer\n(auditstat app):\nmassa en\nfoutbedragen\nper post",
         _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
     )
-    _pijl(ax, (5.4, 1.75), (5.75, 1.75))
+    _pijl(ax, (5.1, 1.75), (5.4, 1.75))
     _doos(
-        ax, 5.75, 0.6, 1.9, 2.3,
-        "Stapp\ntrekt, controleert\nen evalueert\nper stratum",
+        ax, 5.4, 0.6, 1.6, 2.3,
+        "Stapp\ntrekt de posten\nper stratum",
         _BLAUW, _BLAUW_RAND, fontsize=8.5 * _F,
     )
-    _pijl(ax, (7.65, 1.75), (8.0, 1.75))
+    _pijl(ax, (7.0, 1.75), (7.3, 1.75))
     _doos(
-        ax, 8.0, 0.6, 1.9, 2.3,
-        "Stapp geeft\nparameters door\naan evalueer_\ngeldsteek_\ngestratificeerd()",
+        ax, 7.3, 0.6, 1.6, 2.3,
+        "auditor voert de\nresultaten van de\ncontrole van de\ngetrokken posten\nmet de hand in\n(hier: fictief,\nuit de generator)",
+        _GEEL, _GEEL_RAND, fontsize=8.5 * _F,
+    )
+    _pijl(ax, (8.9, 1.75), (9.2, 1.75))
+    _doos(
+        ax, 9.2, 0.6, 1.6, 2.3,
+        "Stapp evalueert\nen geeft\nparameters door\naan evalueer_\ngeldsteek_\ngestratificeerd()",
         _BLAUW, _BLAUW_RAND, fontsize=8.5 * _F,
     )
-    _pijl(ax, (9.9, 1.75), (10.25, 1.75))
+    _pijl(ax, (10.8, 1.75), (11.1, 1.75))
     _doos(
-        ax, 10.25, 1.2, 1.9, 1.1,
+        ax, 11.1, 1.2, 1.9, 1.1,
         "evalueer_geldsteek_\ngestratificeerd()\nop de strata-invoer",
         _GROEN, _GROEN_RAND, fontsize=8.5 * _F,
     )
-    _doos(ax, 10.25, 2.75, 1.9, 0.8, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5 * _F)
+    _doos(ax, 11.1, 2.75, 1.9, 0.8, "maximale fout\nover alle strata", "white", _GROEN_RAND, fontsize=8.5 * _F)
 
     # Vergelijking.
-    _pijl(ax, (11.0, 5.0), (11.0, 4.75))
-    _pijl(ax, (11.0, 2.3), (11.0, 2.75))
-    ax.plot([11.2, 11.2], [3.55, 3.95], color="#a33", linewidth=1.6 * _F,
+    _pijl(ax, (11.85, 5.0), (11.85, 4.75))
+    _pijl(ax, (11.85, 2.3), (11.85, 2.75))
+    ax.plot([12.05, 12.05], [3.55, 3.95], color="#a33", linewidth=1.6 * _F,
             linestyle=(0, (2, 2)))
-    ax.text(11.4, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
+    ax.text(12.25, 3.75, "gelijk?", ha="left", va="center", fontsize=11 * _F,
             fontweight="bold", color="#a33")
     return fig
 
