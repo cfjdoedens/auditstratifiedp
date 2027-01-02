@@ -94,11 +94,7 @@ with _import_slot():
                 haro_nog_nodige_zekerheid,
             )
             from auditstat.geldsteek_gestratificeerd.voorbeeld_stapp import (  # pyrefly: ignore[missing-import]
-                MAX_VOORBEELDEN,
                 genereer_voorbeeld_stapp,
-                genereer_voorbeeldreeks,
-                maak_invoertabel_uit_parameters,
-                maak_parametertabel_willekeurig,
                 maak_voorbeeld_zip,
                 standaard_aantallen,
             )
@@ -351,8 +347,6 @@ for key, standaard in {
     "eval_tabel_key": 0,
     "eval_csv_upload_key": 0,
     "stapp_voorbeeld": None,
-    "stapp3_tabel": None,
-    "stapp3_zip": None,
     "proj_csv_upload_key": 0,
     "proj_df_saved": LEGE_PROJ_DF.copy(),
     "proj_subtab_index": 0,
@@ -724,7 +718,9 @@ def on_proj_tabel_change():
                 )
             elif col == "materialiteit":
                 if val_num <= 0:
-                    revert_cel(col, "materialiteit moet groter zijn dan 0", idx, rij_naam)
+                    revert_cel(
+                        col, "materialiteit moet groter zijn dan 0", idx, rij_naam
+                    )
                 elif val_num > 1:
                     df.at[idx, col] = "\u20ac " + _format_nl_auto(val_str, 2)
                 else:
@@ -751,11 +747,15 @@ def on_proj_tabel_change():
         k_nu = _parse_nl(df.at[idx, "k_tot_nu"])
         if n_laag is not None and n_nu is not None and n_nu > n_laag:
             col_weg = "n_tot_nu" if "n_tot_nu" in bewerkt else "n_laag"
-            revert_cel(col_weg, "n_tot_nu mag niet groter zijn dan n_laag", idx, rij_naam)
+            revert_cel(
+                col_weg, "n_tot_nu mag niet groter zijn dan n_laag", idx, rij_naam
+            )
         n_nu = _parse_nl(df.at[idx, "n_tot_nu"])
         if n_nu is not None and k_nu is not None and k_nu > n_nu:
             col_weg = "k_tot_nu" if "k_tot_nu" in bewerkt else "n_tot_nu"
-            revert_cel(col_weg, "k_tot_nu mag niet groter zijn dan n_tot_nu", idx, rij_naam)
+            revert_cel(
+                col_weg, "k_tot_nu mag niet groter zijn dan n_tot_nu", idx, rij_naam
+            )
 
         wh_val = _parse_nl(df.at[idx, "waarde_hoog"])
         fh_val = _parse_nl(df.at[idx, "fout_hoog"])
@@ -1668,6 +1668,7 @@ def _verwerk_strata_csv(modus, lokaal_bestand=None):
     if p == "eval":
         st.session_state.eval_rapport_instellingen = None
         st.session_state.eval_rapport_pdf = None
+        st.session_state.stapp_voorbeeld = None
     else:
         st.session_state.proj_rapport_invoer = None
         st.session_state.proj_rapport_pdf = None
@@ -2021,7 +2022,9 @@ with tab_enkel:
                                         enkel_res, overgestapt=enkel_overgestapt
                                     )
                                 )
-                                st.session_state.enkel_rapport_sleutel = _rapport_sleutel
+                                st.session_state.enkel_rapport_sleutel = (
+                                    _rapport_sleutel
+                                )
                         except Exception as _fout:  # noqa: BLE001 - toon elke fout
                             st.session_state.enkel_rapport_pdf = None
                             st.error(f"Het rapport kon niet worden gemaakt: {_fout}")
@@ -2042,6 +2045,7 @@ with tab_enkel:
                             st.session_state.enkel_rapport_pdf,
                             "postensteek_rapport.pdf",
                         )
+
 
 # Configureer het tredje tabblad voor de evaluatie van getrokken gestratificeerde steekproeven.
 def _toon_kanskromme_eval(
@@ -2151,9 +2155,7 @@ def _bereken_projectie(zekerheid, model, granulariteit, kwantiel, totaal_mat) ->
     df_naam = num.dropna(subset=["naam"]).loc[lambda d: d["naam"].str.strip() != ""]
     verplicht = ["waarde_laag", "n_laag", "n_tot_nu", "k_tot_nu"]
     if df_naam.empty:
-        st.session_state.proj_error = (
-            "Vul minimaal \u00e9\u00e9n stratum in met een naam en de bijbehorende waarden."
-        )
+        st.session_state.proj_error = "Vul minimaal \u00e9\u00e9n stratum in met een naam en de bijbehorende waarden."
         return
     ontbreekt = df_naam[verplicht].isna().any(axis=1)
     if ontbreekt.any():
@@ -2172,9 +2174,7 @@ def _bereken_projectie(zekerheid, model, granulariteit, kwantiel, totaal_mat) ->
     )
     populatie = schoon["waarde_laag"] + schoon["waarde_hoog"]
     schoon["materialiteit"] = [
-        0.01
-        if pd.isna(m)
-        else (m / pop if m > 1 and pop > 0 else m)
+        0.01 if pd.isna(m) else (m / pop if m > 1 and pop > 0 else m)
         for m, pop in zip(schoon["materialiteit"], populatie, strict=True)
     ]
     if totaal_mat is None:
@@ -2332,55 +2332,168 @@ def _toon_eval_rapport(res: dict) -> None:
         )
 
 
-# Het Stapp-voorbeeld heeft altijd even grote laagposten met dezelfde taint k/n
-# en geen hoogposten.
-STAPP_VARIANT = "gelijke_posten"
+def _toon_stapp_uitleg() -> None:
+    """Toon uitleg_stapp_voorbeeld.qmd met bijbehorende schemafiguren in een expander."""
+    with st.expander("Uitleg", expanded=False):
+        try:
+            stapp_tekst = (
+                Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd"
+            ).read_text(encoding="utf-8")
+        except OSError:
+            st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
+            return
+
+        # Verwijder de YAML-kop uit het Quarto-bestand.
+        stapp_tekst = re.sub(r"\A---\r?\n.*?\r?\n---\r?\n", "", stapp_tekst, flags=re.S)
+
+        # Zet Quarto-escapes om naar gewone Markdown voor weergave in Streamlit.
+        stapp_tekst = stapp_tekst.replace(r"ST\@PP", "ST@PP")
+
+        # Teken de figuurblokken op basis van hun label in het Quarto-bestand.
+        stapp_figuren = {
+            "fig-werkverdeling-stapp": teken_werkverdeling_stapp,
+            "fig-vergelijking-stapp": teken_vergelijking_stapp,
+            "fig-vergelijking-detail-stapp": teken_vergelijking_detail_stapp,
+        }
+        stapp_delen = re.split(r"(```\{python\}.*?```)", stapp_tekst, flags=re.S)
+        stapp_fignr = 0
+        for deel in stapp_delen:
+            if deel.startswith("```{python}"):
+                lbl = re.search(r"#\|\s*label:\s*(\S+)", deel)
+                cap = re.search(r"#\|\s*fig-cap:\s*([\"'])(.*?)\1", deel)
+                label = lbl.group(1) if lbl else None
+                teken = stapp_figuren.get(label) if label else None
+                if teken is not None:
+                    stapp_fignr += 1
+                    fig_stapp = teken()
+                    st.pyplot(fig_stapp)
+                    if cap:
+                        st.caption(f"Figuur {stapp_fignr}: {cap.group(2)}")
+                    plt.close(fig_stapp)
+                else:
+                    st.error(f"Onbekende figuur in uitleg_stapp_voorbeeld.qmd: {label}")
+            else:
+                st.markdown(deel)
 
 
-def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
-    """Aantallen, seed, knop en resultaat van een Stapp-voorbeeld."""
-    variant = STAPP_VARIANT
-    sleutel = abs(hash((tuple(invoer["naam"]), tuple(invoer["n_laag"]), variant)))
-    voorstel = standaard_aantallen(invoer, variant)
+def _toon_stapp_voorbeeld() -> None:
+    """Modus 'testvoorbeeld voor Stapp': massabestanden en referentierapport."""
+    st.subheader("testvoorbeeld voor Stapp")
+    _toon_stapp_uitleg()
+    st.caption(
+        "Maakt op basis van de laatste evaluatie een fictief testvoorbeeld "
+        "voor Stapp: per stratum een massabestand (id, bedrag, bedrag_fout; "
+        "alle posten even groot, afgerond op hele centen, met hetzelfde "
+        "foutbedrag en zonder posten groter dan of gelijk aan het interval) "
+        "en een PDF-rapport van deze app, samen in een zip."
+    )
+
+    res = st.session_state.eval_res
+    instellingen = st.session_state.eval_rapport_instellingen
+    if res is None or instellingen is None:
+        st.info(
+            "Voer eerst een evaluatie uit in de modus \u2018evaluatie\u2019; "
+            "het testvoorbeeld wordt daarop gebaseerd."
+        )
+        return
+
+    # Toon de overgenomen instellingen en waarschuw bij binomiaal voor het verschil met Stapp.
+    st.caption(
+        f"Overgenomen uit de laatste evaluatie: model = {instellingen['model']}, "
+        f"zekerheid = {_nl(instellingen['zekerheid'], 2)}, "
+        f"granulariteit = {_nl(instellingen['granulariteit'], 0)}."
+    )
+    if instellingen["model"] == "binomiaal":
+        st.warning(
+            "De laatste evaluatie is berekend met het binomiale model, terwijl "
+            "Stapp op dit moment `model = poisson` aanroept. Voor een "
+            "1-op-1-vergelijking met de huidige versie van Stapp kies je in de "
+            "modus ‘evaluatie’ eerst voor ‘poisson’ en "
+            "reken je de evaluatie opnieuw uit."
+        )
+
+    # Laat een eventueel eigen hoogstratum uit de evaluatietabel weg.
+    invoer = res["steekproeven"].copy()
+    heeft_hoog = bool(
+        (invoer.get("waarde_hoog", 0).fillna(0) > 0).any()
+        or (invoer.get("fout_hoog", 0).fillna(0) > 0).any()
+    )
+    if heeft_hoog:
+        invoer["waarde_hoog"] = 0.0
+        invoer["fout_hoog"] = 0.0
+        st.caption(
+            "Het eigen hoogstratum uit de evaluatietabel wordt weggelaten: het "
+            "massabestand bevat alleen het laagstratum (in de referentie-evaluatie "
+            "vormen de n getrokken posten het hoogstratum)."
+        )
+
+    # Filter zuivere hoogstrata weg, omdat daarvoor geen laagstratum bestaat.
+    zonder_laag = invoer["waarde_laag"].fillna(0) <= 0
+    if zonder_laag.any():
+        namen = ", ".join(invoer.loc[zonder_laag, "naam"].astype(str))
+        st.warning(
+            f"Strata zonder laagstratum (waarde_laag = 0) worden overgeslagen: {namen}."
+        )
+        invoer = invoer.loc[~zonder_laag].reset_index(drop=True)
+    if invoer.empty:
+        st.info(
+            "Er blijven geen strata met een laagstratum over om een "
+            "Stapp-voorbeeld voor te maken."
+        )
+        return
+
+    referentie = (
+        None
+        if (heeft_hoog or zonder_laag.any())
+        else float(res["max_fout_convolutie_geld"])
+    )
+    sleutel = abs(
+        hash((
+            tuple(invoer["naam"]),
+            tuple(invoer["waarde_laag"]),
+            tuple(invoer["n_laag"]),
+            tuple(invoer["k_laag"]),
+            tuple(invoer["materialiteit"]),
+        ))
+    )
+    voorstel = standaard_aantallen(invoer)
+
     st.markdown("#### aantal posten in de massa")
     st.caption(
-        "Het aantal posten N waaruit wordt getrokken; het moet groter zijn "
-        "dan n_laag. Alle N posten samen vormen de massa en tellen op tot "
-        "waarde_laag: elke post is waarde_laag / N. Alle posten hebben dezelfde "
-        "taint k/n. Er zijn geen hoogposten. Stapp geeft aan "
-        "evalueer_geldsteek_gestratificeerd() een andere waarde_laag door: de "
-        "som van de niet-getrokken posten, (N - n) maal de postwaarde, en als "
-        "waarde_hoog en fout_hoog de som van de bedragen en van de fouten van "
-        "de getrokken posten."
+        "Het aantal posten N waaruit Stapp trekt; dit moet groter zijn dan "
+        "n_laag. Alle N posten zijn even groot (waarde_laag / N, afgerond op "
+        "hele centen) en hebben hetzelfde foutbedrag (afgerond op hele "
+        "centen). Stapp geeft aan evalueer_geldsteek_gestratificeerd() de "
+        "niet-getrokken posten door als waarde_laag en de getrokken posten "
+        "met hun niet-gecorrigeerde fouten als hoogstratum (waarde_hoog en "
+        "fout_hoog)."
     )
     aantallen = st.data_editor(
         voorstel,
-        key=f"{p}_aantallen_{sleutel}",
+        key=f"stapp_aantallen_{sleutel}",
         hide_index=True,
         width="stretch",
         disabled=["naam"],
         column_config={
             "naam": "stratum",
             "aantal_massa_laag": st.column_config.NumberColumn(
-                "posten in massa (laag)", min_value=1, step=1,
-                help="Moet minstens n_laag zijn.",
+                "posten in massa (N)",
+                min_value=1,
+                step=1,
+                required=True,
+                help="Moet groter zijn dan n_laag.",
             ),
-            "aantal_massa_hoog": None,
         },
     )
-    seed = st.number_input(
-        "seed", min_value=0, value=1, step=1, key=f"{p}_seed",
-        help="Dezelfde seed en invoer geven hetzelfde voorbeeld.",
-    )
-    if st.button("voorbeeld maken", key=f"{p}_maken"):
+
+    # Genereer de massabestanden, het PDF-rapport en het zip-archief.
+    if st.button("voorbeeld maken", key="stapp_maken"):
         try:
             with st.spinner("Voorbeeld wordt gemaakt\u2026"):
                 v = genereer_voorbeeld_stapp(
                     invoer,
                     aantallen=aantallen,
                     instellingen=instellingen,
-                    seed=int(seed),
-                    variant=variant,
                 )
                 pdf = None
                 if maak_evaluatie_rapport_pdf is not None:
@@ -2391,27 +2504,53 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
                     "pdf": pdf is not None,
                     "max_fout_oorspronkelijk": referentie,
                 }
-        except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
+        except Exception as e:  # noqa: BLE001
             st.session_state.stapp_voorbeeld = None
             st.error(f"Het voorbeeld kon niet worden gemaakt: {e}")
+
     uit = st.session_state.stapp_voorbeeld
     if uit is None:
         return
+
     v = uit["voorbeeld"]
     st.markdown("#### resultaat")
+
+    # Waarschuw als afronding op centen de gerealiseerde k merkbaar verandert.
+    afwijkingen = [
+        f"{r['naam']} (gevraagd {_nl(r['k_laag_gevraagd'], 4)}, "
+        f"gerealiseerd {_nl(r['k_laag_gerealiseerd'], 4)})"
+        for _, r in v["strata"].iterrows()
+        if (r["k_laag_gevraagd"] > 0 and r["k_laag_gerealiseerd"] == 0)
+        or abs(r["k_laag_gerealiseerd"] - r["k_laag_gevraagd"]) > 1e-2
+    ]
+    if afwijkingen:
+        st.warning(
+            "Door afronding van het foutbedrag op hele eurocenten wijkt "
+            "k_laag af van de gevraagde waarde bij: "
+            + ", ".join(afwijkingen)
+            + ". Kies een kleiner aantal posten N (zodat het postbedrag groter "
+            "wordt) als je dit wilt verkleinen."
+        )
+
     c1, c2, c3 = st.columns(3)
     c1.metric("posten in massa", _nl(len(v["massa"]), 0))
-    c2.metric("posten getrokken en geevalueerd", _nl(len(v["getrokken"]), 0))
+    c2.metric(
+        "te trekken posten (n)",
+        _nl(int(v["steekproeven"]["n_laag"].sum()), 0),
+    )
     c3.metric(
         "maximale fout op de bestanden (\u20ac)",
         _nl(float(v["resultaat"]["max_fout_convolutie_geld"]), 2),
-        help="Berekend zoals Stapp het doet: met de waarde_laag van de "
-        "niet-getrokken posten en de getrokken posten als hoogstratum "
-        "(waarde_hoog en fout_hoog). Dit wijkt af van de evaluatie van de invoertabel"
-        + (
-            f" ({_nl(uit['max_fout_oorspronkelijk'], 2)})."
-            if uit["max_fout_oorspronkelijk"] is not None
-            else "."
+        help=(
+            "Berekend zoals Stapp het doet: met de waarde_laag van de "
+            "niet-getrokken posten en de getrokken posten als hoogstratum "
+            "(waarde_hoog en fout_hoog). Dit wijkt af van de evaluatie van "
+            "de oorspronkelijke invoertabel"
+            + (
+                f" ({_nl(uit['max_fout_oorspronkelijk'], 2)})."
+                if uit["max_fout_oorspronkelijk"] is not None
+                else "."
+            )
         ),
     )
     st.dataframe(v["strata"], hide_index=True, width="stretch")
@@ -2422,236 +2561,13 @@ def _stapp_maak_en_toon(invoer, instellingen, referentie, p) -> None:
         data=uit["zip"],
         file_name="voorbeeld_stapp.zip",
         mime="application/zip",
-        key=f"{p}_download",
-        help="Bevat per stratum een massa_<stratum>.csv (met bedrag_fout per post), voorbeeld.json en rapport.pdf.",
+        key="stapp_download",
+        help=(
+            "Bevat per stratum een massa_<stratum>.csv (met bedrag_fout per "
+            "post), voorbeeld.json en rapport.pdf."
+        ),
     )
-    _toon_lokaal_opslaan(f"lok_dl_{p}_zip", uit["zip"], "voorbeeld_stapp.zip")
-
-
-
-
-def _toon_stapp_reeks() -> None:
-    """Niveau 3: meerdere Stapp-voorbeelden uit een tabel met parametersets."""
-    st.markdown("#### instellingen voor alle voorbeelden")
-    c1, c2, c3, c4 = st.columns(4)
-    zekerheid = c1.number_input("zekerheid", 0.5, 0.999, 0.95, 0.01, key="stapp3_zekerheid")
-    model = c2.selectbox("model", ["binomiaal", "poisson"], key="stapp3_model")
-    gran = c3.number_input("granulariteit", 1000, value=10_000, step=1000, key="stapp3_gran")
-    seed = c4.number_input(
-        "seed", 0, value=1, step=1, key="stapp3_seed",
-        help="Voorbeeld i gebruikt seed + i; de parametertabel gebruikt deze seed ook.",
-    )
-    variant = STAPP_VARIANT
-    st.markdown("#### bereiken voor de parametertabel")
-    st.caption(
-        "Elke parameter wordt per voorbeeld willekeurig gekozen binnen "
-        "[minimum, maximum]. De tabel is daarna nog te bewerken."
-    )
-    aantal = st.number_input(
-        "aantal voorbeelden", 1, MAX_VOORBEELDEN, 5, 1, key="stapp3_aantal"
-    )
-    standaard = {
-        "aantal_strata": (1, 4, "aantal strata", 1.0),
-        "waarde_totaal": (1_000_000.0, 50_000_000.0, "totale waarde (\u20ac)", 1_000_000.0),
-        "n_per_stratum": (40, 200, "n per stratum", 10.0),
-        "foutfractie": (0.0, 0.03, "foutfractie laag", 0.005),
-    }
-    bereiken = {}
-    for naam, (lo, hi, label, stap) in standaard.items():
-        k1, k2, k3 = st.columns([2, 1, 1])
-        k1.markdown(f"**{label}**")
-        mn = k2.number_input("min", value=float(lo), step=stap, key=f"stapp3_{naam}_min", label_visibility="collapsed")
-        mx = k3.number_input("max", value=float(hi), step=stap, key=f"stapp3_{naam}_max", label_visibility="collapsed")
-        bereiken[naam] = (mn, mx)
-    if st.button("parametertabel maken", key="stapp3_tabel_maken"):
-        try:
-            bereiken["aandeel_hoog"] = (0.0, 0.0)
-            bereiken["fout_hoog_aandeel"] = (0.0, 0.0)
-            st.session_state.stapp3_tabel = maak_parametertabel_willekeurig(
-                int(aantal), bereiken, int(seed)
-            )
-            st.session_state.stapp3_zip = None
-        except ValueError as e:
-            st.error(str(e))
-    tabel = st.session_state.stapp3_tabel
-    if tabel is None:
-        return
-    st.markdown("#### parametersets")
-    bewerkt = st.data_editor(
-        tabel,
-        key=f"stapp3_editor_{abs(hash(tabel.to_json()))}",
-        hide_index=True,
-        width="stretch",
-        column_config={
-            "ihr": st.column_config.SelectboxColumn("ihr", options=["H", "M", "L"]),
-            "ibr": st.column_config.SelectboxColumn("ibr", options=["H", "M", "L"]),
-            "car": st.column_config.SelectboxColumn("car", options=["H", "M", "L"]),
-            "aandeel_hoog": None,
-            "fout_hoog_aandeel": None,
-        },
-    )
-    if st.button("voorbeelden maken", key="stapp3_maken"):
-        voortgang = st.progress(0.0, text="Voorbeelden worden gemaakt\u2026")
-        try:
-            st.session_state.stapp3_zip = genereer_voorbeeldreeks(
-                bewerkt,
-                {"zekerheid": float(zekerheid), "model": model, "granulariteit": int(gran)},
-                int(seed),
-                maak_pdf=maak_evaluatie_rapport_pdf,
-                variant=variant,
-                voortgang=lambda f: voortgang.progress(f, text="Voorbeelden worden gemaakt\u2026"),
-            )
-        except Exception as e:  # noqa: BLE001 - toon elke fout aan de gebruiker
-            st.session_state.stapp3_zip = None
-            st.error(f"De voorbeelden konden niet worden gemaakt: {e}")
-        voortgang.empty()
-    if st.session_state.stapp3_zip is not None:
-        st.success(f"{len(bewerkt)} voorbeelden gemaakt.")
-        st.download_button(
-            "voorbeelden downloaden (zip)",
-            data=st.session_state.stapp3_zip,
-            file_name="voorbeelden_stapp.zip",
-            mime="application/zip",
-            key="stapp3_download",
-            help="Een map per voorbeeld (massa_<stratum>.csv, voorbeeld.json, "
-            "rapport.pdf) en overzicht.csv met parameters en uitkomsten.",
-        )
-        _toon_lokaal_opslaan("lok_dl_stapp3_zip", st.session_state.stapp3_zip, "voorbeelden_stapp.zip")
-
-
-def _toon_stapp_voorbeeld() -> None:
-    """Modus 'testvoorbeeld voor Stapp': massa, getrokken posten en rapport."""
-    _kol_kop, _kol_uitleg, _ = st.columns([3, 1, 4], vertical_alignment="bottom")
-    _kol_kop.subheader("testvoorbeeld voor Stapp")
-    # De tekst staat in uitleg_stapp_voorbeeld.qmd (gewoon te bewerken).
-    with _kol_uitleg.popover("uitleg"):
-        try:
-            _stapp_tekst = (
-                Path(__file__).parent / "uitleg_stapp_voorbeeld.qmd"
-            ).read_text(encoding="utf-8")
-            # De YAML-kop (lang: nl voor Quarto) hoort niet in de popover.
-            _stapp_tekst = re.sub(r"\A---\n.*?\n---\n", "", _stapp_tekst, flags=re.S)
-            # Het qmd bevat figuurblokken; de app tekent die zelf (op label).
-            _stapp_figuren = {
-                "fig-werkverdeling-stapp": teken_werkverdeling_stapp,
-                "fig-vergelijking-stapp": teken_vergelijking_stapp,
-                "fig-vergelijking-detail-stapp": teken_vergelijking_detail_stapp,
-            }
-            _stapp_delen = re.split(r"(```\{python\}.*?```)", _stapp_tekst, flags=re.S)
-            _stapp_fignr = 0
-            for _deel in _stapp_delen:
-                if _deel.startswith("```{python}"):
-                    _lbl = re.search(r"#\|\s*label:\s*(\S+)", _deel)
-                    _cap = re.search(r'#\|\s*fig-cap:\s*"(.*)"', _deel)
-                    _teken = _stapp_figuren.get(_lbl.group(1)) if _lbl else None
-                    if _teken is not None:
-                        _stapp_fignr += 1
-                        _fig_stapp = _teken()
-                        st.pyplot(_fig_stapp)
-                        if _cap:
-                            st.caption(f"Figuur {_stapp_fignr}: {_cap.group(1)}")
-                        plt.close(_fig_stapp)
-                else:
-                    st.markdown(_deel)
-        except OSError:
-            st.warning("Het bestand uitleg_stapp_voorbeeld.qmd is niet gevonden.")
-    st.caption(
-        "Maakt een fictief voorbeeld voor Stapp: per stratum een massabestand "
-        "(id, bedrag, bedrag_fout; alle posten even groot en met dezelfde "
-        "taint, want Stapp trekt zelf; geen hoogposten) en een PDF-rapport "
-        "van deze app, samen in een zip. "
-        "Niveau 1: gebaseerd op de invoertabel van de laatste evaluatie. "
-        "Niveau 2: de invoertabel wordt uit parameters gemaakt. Niveau 3: "
-        "meerdere voorbeelden uit een reeks parameters, in een zip."
-    )
-    niveau = st.radio(
-        "niveau",
-        ["1. uit de laatste evaluatie", "2. uit parameters", "3. meerdere voorbeelden"],
-        horizontal=True,
-        key="stapp_niveau",
-    )
-    if niveau.startswith("1"):
-        res = st.session_state.eval_res
-        instellingen = st.session_state.eval_rapport_instellingen
-        if res is None or instellingen is None:
-            st.info(
-                "Voer eerst een evaluatie uit in de modus \u2018evaluatie\u2019; "
-                "het voorbeeld wordt daarop gebaseerd."
-            )
-            return
-        invoer1 = res["steekproeven"].copy()
-        heeft_hoog = bool(
-            (invoer1.get("waarde_hoog", 0).fillna(0) > 0).any()
-            or (invoer1.get("fout_hoog", 0).fillna(0) > 0).any()
-        )
-        if heeft_hoog:
-            invoer1["waarde_hoog"] = 0.0
-            invoer1["fout_hoog"] = 0.0
-            st.caption(
-                "Het hoogstratum uit de evaluatie wordt weggelaten: het voorbeeld "
-                "bevat alleen het laagstratum."
-            )
-        _stapp_maak_en_toon(
-            invoer1,
-            instellingen,
-            None if heeft_hoog else float(res["max_fout_convolutie_geld"]),
-            "stapp1",
-        )
-        return
-
-    if niveau.startswith("3"):
-        _toon_stapp_reeks()
-        return
-
-    st.markdown("#### parameters")
-    c1, c2, c3 = st.columns(3)
-    aantal_strata = c1.number_input("aantal strata", 1, 10, 3, 1, key="stapp2_strata")
-    waarde_totaal = c2.number_input(
-        "totale waarde populatie (\u20ac)", 1.0, value=10_000_000.0, step=100_000.0,
-        key="stapp2_waarde",
-        help="Wordt over de strata verdeeld met gewichten 1/i (stratum A is het grootst).",
-    )
-    n_per = c3.number_input(
-        "n per stratum (laag)", 1, value=80, step=10, key="stapp2_n"
-    )
-    c4, c5, c6 = st.columns(3)
-    foutfractie = c4.number_input(
-        "foutfractie laagstratum", 0.0, 1.0, 0.01, 0.005, format="%.4f",
-        key="stapp2_fout",
-        help="k per stratum is n maal deze fractie (som van de foutfracties).",
-    )
-    c7, c8, c9, c10 = st.columns(4)
-    mat = c7.number_input(
-        "materialiteit (fractie)", 0.0001, 0.99, 0.01, 0.005, format="%.4f",
-        key="stapp2_mat",
-    )
-    ihr = c8.selectbox("ihr", ["H", "M", "L"], key="stapp2_ihr")
-    ibr = c9.selectbox("ibr", ["H", "M", "L"], key="stapp2_ibr")
-    car = c10.selectbox("car", ["H", "M", "L"], key="stapp2_car")
-    c11, c12, c13 = st.columns(3)
-    zekerheid = c11.number_input(
-        "zekerheid", 0.5, 0.999, 0.95, 0.01, key="stapp2_zekerheid"
-    )
-    model = c12.selectbox("model", ["binomiaal", "poisson"], key="stapp2_model")
-    gran = c13.number_input(
-        "granulariteit", 1000, value=10_000, step=1000, key="stapp2_gran"
-    )
-    try:
-        invoer = maak_invoertabel_uit_parameters(
-            int(aantal_strata), float(waarde_totaal), int(n_per), float(foutfractie),
-            0.0, 0.0, float(mat), ihr, ibr, car,
-        )
-    except ValueError as e:
-        st.error(str(e))
-        return
-    st.markdown("#### gegenereerde invoertabel")
-    st.dataframe(invoer, hide_index=True, width="stretch")
-    _stapp_maak_en_toon(
-        invoer,
-        {"zekerheid": float(zekerheid), "model": model, "granulariteit": int(gran)},
-        None,
-        "stapp2",
-    )
+    _toon_lokaal_opslaan("lok_dl_stapp_zip", uit["zip"], "voorbeeld_stapp.zip")
 
 
 def _toon_eval_projectie() -> None:
@@ -2759,7 +2675,8 @@ def _toon_eval_projectie() -> None:
                         help="Totale boekwaarde van het hoogstratum.",
                     ),
                     "fout_hoog": st.column_config.TextColumn(
-                        "fout hoog (\u20ac)", help="Totaal foutbedrag van het hoogstratum."
+                        "fout hoog (\u20ac)",
+                        help="Totaal foutbedrag van het hoogstratum.",
                     ),
                     "ihr": st.column_config.SelectboxColumn(
                         "ihr",
@@ -2817,9 +2734,7 @@ def _toon_eval_projectie() -> None:
             st.session_state.proj_error = fout
             st.session_state.proj_subtab_index = 0
         else:
-            _bereken_projectie(
-                zekerheid, model, int(gran_raw), kwantiel, totaal_mat
-            )
+            _bereken_projectie(zekerheid, model, int(gran_raw), kwantiel, totaal_mat)
         st.rerun()
 
 
@@ -2923,7 +2838,8 @@ with tab_eval:
                             help="Totale boekwaarde van het hoogstratum (= foutbedrag + goedbedrag, beide van het hoogstratum).",
                         ),
                         "fout_hoog": st.column_config.TextColumn(
-                            "fout hoog (€)", help="Totaal foutbedrag van het hoogstratum."
+                            "fout hoog (€)",
+                            help="Totaal foutbedrag van het hoogstratum.",
                         ),
                         "ihr": st.column_config.SelectboxColumn(
                             "ihr",
@@ -2980,7 +2896,9 @@ with tab_eval:
         if strat_knop:
             # Controleer de invoervelden in het linkermenu op wiskundige validiteit.
             if strat_conf is None or strat_conf < 0.5 or strat_conf >= 1.0:
-                st.error("Voer een geldige zekerheid in tussen 0,50 en 0,999 (bijv. 0,95).")
+                st.error(
+                    "Voer een geldige zekerheid in tussen 0,50 en 0,999 (bijv. 0,95)."
+                )
             elif strat_gran < 100:
                 st.error(
                     "Voer een geldige granulariteit in van minimaal 100 (bijv. 10.000)."
@@ -3029,7 +2947,8 @@ with tab_eval:
                         materialiteit=lambda d: d.apply(
                             lambda row: (
                                 row["materialiteit"] / row["waarde_populatie"]
-                                if row["materialiteit"] > 1 and row["waarde_populatie"] > 0
+                                if row["materialiteit"] > 1
+                                and row["waarde_populatie"] > 0
                                 else row["materialiteit"]
                             ),
                             axis=1,
@@ -3038,7 +2957,9 @@ with tab_eval:
 
                     # Valideer kolominvoer: negatieve waarden en andere grenzen.
                     if (df_clean["waarde_laag"] < 0).any():
-                        namen = ", ".join(df_clean.loc[df_clean["waarde_laag"] < 0, "naam"])
+                        namen = ", ".join(
+                            df_clean.loc[df_clean["waarde_laag"] < 0, "naam"]
+                        )
                         st.error(f"waarde_laag is negatief bij: {namen}.")
                         st.stop()
                     if (df_clean["n_laag"] < 0).any():
@@ -3052,7 +2973,9 @@ with tab_eval:
                     if (df_clean["k_laag"] > df_clean["n_laag"]).any():
                         mask = df_clean["k_laag"] > df_clean["n_laag"]
                         namen = ", ".join(df_clean.loc[mask, "naam"])
-                        st.error(f"k_laag mag niet groter zijn dan n_laag bij: {namen}.")
+                        st.error(
+                            f"k_laag mag niet groter zijn dan n_laag bij: {namen}."
+                        )
                         st.stop()
                     _mat = df_clean["materialiteit"].fillna(0)
                     if ((_mat <= 0) | (_mat >= 1)).any():
@@ -3063,7 +2986,9 @@ with tab_eval:
                         )
                         st.stop()
                     if (df_clean["waarde_hoog"] < 0).any():
-                        namen = ", ".join(df_clean.loc[df_clean["waarde_hoog"] < 0, "naam"])
+                        namen = ", ".join(
+                            df_clean.loc[df_clean["waarde_hoog"] < 0, "naam"]
+                        )
                         st.error(f"waarde_hoog is negatief bij: {namen}.")
                         st.stop()
                     _fout_hoog = df_clean["fout_hoog"].fillna(0)
@@ -3092,6 +3017,7 @@ with tab_eval:
                             "granulariteit": strat_gran,
                         }
                         st.session_state.eval_rapport_pdf = None
+                        st.session_state.stapp_voorbeeld = None
                         st.session_state.eval_error = None
 
                         # Schakel de actieve subtab-index over naar het resultatenvenster.
@@ -3101,6 +3027,7 @@ with tab_eval:
 
             # Herstart de scriptuitvoering om de tab-wissel visueel door te voeren.
             st.rerun()
+
 
 # Configureer het vierde tabblad voor het plannen en live optimaliseren van gestratificeerde steekproeven.
 def _bewaar_plan_rapport() -> None:
@@ -3792,13 +3719,13 @@ with tab_sso:
                 _met_interval(
                     maak_voorbeeld_sso_postenbestand,
                     [
-                    (
-                        r["klant"],
-                        r["type_post"],
-                        int(_parse_nl(r["N_klant"])),
-                        _parse_nl(r["waarde_laag"]) / _parse_nl(r["N_klant"]),
-                    )
-                    for r in LEGE_SSO_KLANTEN_DF.to_dict("records")
+                        (
+                            r["klant"],
+                            r["type_post"],
+                            int(_parse_nl(r["N_klant"])),
+                            _parse_nl(r["waarde_laag"]) / _parse_nl(r["N_klant"]),
+                        )
+                        for r in LEGE_SSO_KLANTEN_DF.to_dict("records")
                     ],
                 )
             )
@@ -4717,9 +4644,7 @@ with tab_sso:
                     n_post = post.get("n")
                     if waarden is None or n_post is None:
                         continue
-                    boven = posten_boven_interval(
-                        waarden, post["waarde_laag"], n_post
-                    )
+                    boven = posten_boven_interval(waarden, post["waarde_laag"], n_post)
                     if boven is not None:
                         label = (
                             "SSO-totalen"
@@ -5195,7 +5120,9 @@ with tab_theorie:
                             exec(_code, _omgeving)
                             _fig_theorie = _omgeving["fig"]
                         except Exception as _fout:
-                            st.error(f"Figuur '{_blok.label}' kon niet worden getekend: {_fout}")
+                            st.error(
+                                f"Figuur '{_blok.label}' kon niet worden getekend: {_fout}"
+                            )
                         else:
                             st.pyplot(_fig_theorie)
                             plt.close(_fig_theorie)
