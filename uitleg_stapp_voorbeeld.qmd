@@ -111,12 +111,22 @@ invoer voor Stapp.
 Om vervolgens het resultaat van beide stromen te vergelijken.
 Deze functionaliteit is hier in de auditstat app ingebouwd.
 
+Bij die vergelijking horen twee omzettingen door de app.
+In het pad via Stapp wordt $k\_laag$ gecodeerd in de foutbedragen
+van de posten in het massabestand. De auditor voert in Stapp
+de (hier fictieve) resultaten van de controle van de getrokken posten met de hand in.
+Stapp wijst vervolgens de geldbedragen van de getrokken posten toe aan het
+hoogstratum. In het directe pad moet dat ook gebeuren: de app zet de
+invoer om door de geldbedragen van de te trekken posten aan het
+hoogstratum toe te delen. Zonder die omzetting vergelijken we twee
+verschillende invoeren.
+
 In een plaatje ziet dat er als volgt uit.
 
 ```{python}
 #| label: fig-vergelijking-stapp
 #| echo: false
-#| fig-cap: "Dezelfde invoer langs twee paden: direct met auditstat en via Stapp. De maximale fout over de samengenomen strata moet gelijk zijn."
+#| fig-cap: "Dezelfde invoer langs twee paden: direct met auditstat (na omzetting van de invoer door de app) en via Stapp (waar de auditor de controleresultaten invoert). De maximale fout over de samengenomen strata moet gelijk zijn."
 from auditstat.geldsteek_gestratificeerd.schema_stapp import teken_vergelijking_stapp
 
 fig = teken_vergelijking_stapp()
