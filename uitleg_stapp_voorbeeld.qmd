@@ -183,18 +183,29 @@ een variant van de Stringer-methode. Aangezien:
 geeft `evalueer_geldsteek_gestratificeerd()` op een enkel stratum meestal een
 iets andere uitkomst dan Stapp zelf voor die enkelvoudige steekproef doet.
 
-Hoewel de Stringer-methode als conservatief bekendstaat, blijkt de evaluatie
-via `evalueer_geldsteek_gestratificeerd()` vaak nog conservatiever te zijn: de
-maximale foutfractie valt meestal hoger uit dan bij de Stringer-methode van
-Stapp, vooral bij veel kleine fouten. Dat is verklaarbaar, omdat het optellen
-van de foutfracties tot één getal `k_laag` de informatie over de verdeling van
-de afzonderlijke taints weggooit. In de toekomst onderzoeken we hoe
+Hoewel de Stringer-methode als conservatief bekendstaat, is de evaluatie via
+`evalueer_geldsteek_gestratificeerd()` onder hetzelfde kansmodel (zoals
+Poisson) *altijd* minstens zo conservatief — en nooit lager. Dat volgt direct
+uit de concaviteit van de bovengrensfunctie: elke extra fout voegt iets minder
+extra onzekerheid toe dan de vorige. De Stringer-methode weegt de gesorteerde
+taints met die afnemende stapgroottes, terwijl het optellen tot één getal
+`k_laag` de verdeling van de afzonderlijke taints weggooit en de bovengrens
+berekent alsof de foutmassa geconcentreerd is in volledige 100%-fouten.
+Gelijkheid treedt alleen op wanneer er geen gedeeltelijke fouten zijn ($k = 0$
+of uitsluitend 100%-fouten); hoe verder dezelfde $k$ wordt uitgesmeerd over
+veel kleine taints, hoe groter het verschil wordt. Alleen wanneer beide
+methoden op een *verschillend* kansmodel draaien (bijvoorbeeld `model =
+"binomiaal"` in `auditstat` tegenover Poisson- of Clopper-Pearson-Stringer in
+Stapp), kan `evalueer_geldsteek_gestratificeerd()` bij enkele grote of
+100%-fouten iets lager uitvallen. In de toekomst onderzoeken we hoe
 `evalueer_geldsteek_gestratificeerd()` op dit punt scherper kan worden gemaakt.
 
 Op dit moment roept Stapp `evalueer_geldsteek_gestratificeerd()` aan met
 `model = "poisson"`. Een eenvoudige, direct toepasbare verbetering aan de
 Stapp-kant is overstappen op `model = "binomiaal"`, omdat de binomiale
-verdeling minder conservatief is dan de Poisson-verdeling. Let er bij het
+verdeling minder conservatief is dan de Poisson-verdeling. Dit geldt
+voor de maximale fout bij gebruikelijke zekerheden ($\ge 50\%$).
+Let er bij het
 vergelijken met de huidige versie van Stapp dus op dat je in de modus
 *evaluatie* van `auditstat` eveneens `poisson` kiest; de app geeft een
 waarschuwing als daar nog `binomiaal` geselecteerd staat.
@@ -234,9 +245,8 @@ Bij het opbouwen van zo'n massabestand beantwoorden we drie ontwerpvragen:
   praktijk werkt Stapp (en de auditor bij handmatige invoer) namelijk in hele
   centen. Doordat elke post hetzelfde bedrag en hetzelfde foutbedrag heeft, is
   de som van de taints volledig onafhankelijk van welke $n$ posten Stapp trekt.
-  (Merk op dat gelijke taints het conservatieve karakter van de Stringer-methode
-  bij enkelvoudige evaluaties verminderen of zelfs opheffen.) Omdat het directe
-  pad in `auditstat` met dezelfde op centen afgeronde waarden $w$ en
+  Omdat het directe pad in `auditstat` met dezelfde op centen afgeronde waarden
+  $w$ en
   $w_{\text{fout}}$ rekent, kan centafronding geen verschil veroorzaken tussen
   beide paden. Als de centafronding de gerealiseerde $k$ merkbaar laat
   afwijken van de gevraagde $k$, geeft de app een waarschuwing; met een kleiner

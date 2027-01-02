@@ -540,7 +540,7 @@ print(f"In euro's: € {geld_nl}")
 ```
 
     Maximale fout (convolutie): 0.0277
-    In euro's: € 45.738,71
+    In euro's: € 45.753,60
 
 ## 3. Plot
 

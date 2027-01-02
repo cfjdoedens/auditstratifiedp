@@ -1,6 +1,6 @@
-"""
-Evaluatiefuncties van auditstratified.
-Hoofdfunctie is evalueer_geldsteek_gestratificeerd().
+"""Evaluatiefuncties van auditstat.
+
+Hoofdfunctie is ``evalueer_geldsteek_gestratificeerd()``.
 """
 
 __all__ = ["evalueer_geldsteek_gestratificeerd"]
@@ -13,7 +13,6 @@ from scipy.fft import fft, ifft, next_fast_len
 from scipy.signal import fftconvolve
 from scipy.stats import beta, gamma, gaussian_kde
 
-# Zorg ervoor dat de helperfunctie beschikbaar is.
 from .utils import foutloze_posten_equivalent
 
 
@@ -26,8 +25,7 @@ def evalueer_geldsteek_gestratificeerd(
     start: int = 1,
     vergelijk: bool = True,
 ) -> dict:
-    """
-    Evalueer samen de resultaten van 1 of meer steekproeven op uitgaand geld.
+    """Evalueer samen de resultaten van 1 of meer steekproeven op uitgaand geld.
 
     Het samennemen van de resultaten gebeurt door convolutie van
     de foutkanskrommes van de afzonderlijke steekproeven tot 1 foutkanskromme.
@@ -101,22 +99,23 @@ def evalueer_geldsteek_gestratificeerd(
         - leeg is,
         - vereiste kolommen mist,
         - dubbele stratumnamen bevat,
-        - NaN-waarden heeft
-        - ongeldige kolominhoud heeft
-          . negatieve waarden
-          . `k_laag` > `n_laag`
-          . `fout_hoog` > `waarde_hoog`
+        - NaN-waarden heeft,
+        - ongeldige kolominhoud heeft:
+          . negatieve waarden,
+          . `k_laag` > `n_laag`,
+          . `fout_hoog` > `waarde_hoog`,
           . `materialiteit` buiten (0, 1),
-          . `ihr`/`ibr`/`car` niet in {'H', 'M', 'L'}
-          . fout_hoog >= materialiteit × waarde_populatie
+          . `ihr`/`ibr`/`car` niet in {'H', 'M', 'L'},
+          . `fout_hoog` >= `materialiteit` × `waarde_populatie`,
+          . bij `model == 'poisson'` een laagstratum met `waarde_laag > 0`
+            en `n_laag + extra_foutloze_posten == 0`.
         Als `model` niet `'binomiaal'` of `'poisson'` is.
         Als `zekerheid` buiten [0, 1] ligt.
         Als `methode` geen geldige methode is.
         Als `granulariteit` kleiner is dan 1, of te laag voor het kleinste laagstratum
         (alleen FFT-methoden).
     """
-    # Voeg standaardwaarden toe voor optionele kolommen als ze ontbreken.
-    # Dit gebeurt vóór de validatie zodat die altijd op volledige data werkt.
+    # Vul ontbrekende optionele kolommen aan vóór de validatie.
     if isinstance(steekproeven, pd.DataFrame):
         steekproeven = steekproeven.copy()
         optionele_standaarden = {
@@ -131,21 +130,18 @@ def evalueer_geldsteek_gestratificeerd(
             if kolom not in steekproeven.columns:
                 steekproeven[kolom] = standaard
 
-    INVOER_CONTROLE = True  # Niet op False zetten, tenzij je de controles,
-    # met name de controle op dubbele stratumnamen,
-    # hieronder, buiten de functieaanroep overdoet!
+    # Schakel invoercontroles alleen uit wanneer alle controles elders worden gedaan.
+    invoer_controle = True
 
     # Controleer de waarden van de parameters van de functie.
-    if INVOER_CONTROLE:
-        # Valideer steekproeven.
+    if invoer_controle:
+        # Valideer het type en de lengte van steekproeven.
         if not isinstance(steekproeven, pd.DataFrame):
             raise TypeError("steekproeven moet een pandas DataFrame zijn.")
         if len(steekproeven) == 0:
             raise ValueError("steekproeven is leeg: moet tenminste 1 stratum bevatten.")
 
-        # Controle op vereiste kolommen in steekproeven.
-        # ihr, ibr, car, waarde_hoog, fout_hoog en materialiteit zijn optioneel:
-        # ze zijn al aangevuld met standaardwaarden als ze ontbraken.
+        # Controleer de aanwezigheid van de vereiste kolommen.
         vereiste_kolommen = {
             "naam",
             "waarde_laag",
@@ -156,15 +152,15 @@ def evalueer_geldsteek_gestratificeerd(
         if ontbrekend:
             raise ValueError(f"Ontbrekende kolommen: {', '.join(sorted(ontbrekend))}")
 
-        # Controle op dubbele stratumnamen.
+        # Controleer op dubbele stratumnamen.
         if steekproeven["naam"].duplicated().any():
             dubbele = steekproeven[steekproeven["naam"].duplicated()]["naam"].unique()
             raise ValueError(
-                f"Evaluatiefout: De volgende stratumnamen komen vaker dan één keer voor: {', '.join(dubbele)}"
+                "Evaluatiefout: De volgende stratumnamen komen vaker dan één keer "
+                f"voor: {', '.join(dubbele)}"
             )
 
-        # Controleer op NaN-waarden in alle aanwezige kolommen
-        # (verplicht én optioneel; optionele zijn al aangevuld met standaardwaarden).
+        # Controleer op ontbrekende waarden in alle relevante kolommen.
         alle_te_valideren_kolommen = vereiste_kolommen | {
             "ihr",
             "ibr",
@@ -180,14 +176,15 @@ def evalueer_geldsteek_gestratificeerd(
         ]
         if kolommen_met_nan:
             raise ValueError(
-                f"De volgende kolommen bevatten lege waarden (NaN): {', '.join(kolommen_met_nan)}"
+                "De volgende kolommen bevatten lege waarden (NaN): "
+                f"{', '.join(kolommen_met_nan)}"
             )
 
-        # Controleer kolom 'naam' op lege strings.
+        # Controleer kolom naam op lege strings.
         if (steekproeven["naam"].str.strip() == "").any():
             raise ValueError("Kolom 'naam' mag geen lege strings bevatten.")
 
-        # Controleer de numerieke kolommen op geldig dtype.
+        # Controleer de numerieke kolommen op een geldig numeriek type.
         numerieke_kolommen = [
             "waarde_laag",
             "n_laag",
@@ -203,19 +200,19 @@ def evalueer_geldsteek_gestratificeerd(
         ]
         if niet_numeriek:
             raise ValueError(
-                f"De volgende kolommen moeten numerieke waarden bevatten: {', '.join(niet_numeriek)}"
+                "De volgende kolommen moeten numerieke waarden bevatten: "
+                f"{', '.join(niet_numeriek)}"
             )
 
-        # Controleer waarde_laag: >= 0.
+        # Controleer dat waarde_laag niet negatief is.
         if (steekproeven["waarde_laag"] < 0).any():
             raise ValueError("Kolom 'waarde_laag' mag geen negatieve waarden bevatten.")
 
-        # Controleer n_laag: >= 0. Niet-gehele waarden zijn toegestaan
-        # (effectieve steekproefomvang, bijv. uit de SSO-kalibratie).
+        # Controleer dat n_laag niet negatief is (niet-gehele effectieve n is toegestaan).
         if (steekproeven["n_laag"] < 0).any():
             raise ValueError("Kolom 'n_laag' mag geen negatieve waarden bevatten.")
 
-        # Controleer k_laag: >= 0 en niet groter dan n_laag.
+        # Controleer dat k_laag tussen 0 en n_laag ligt.
         if (steekproeven["k_laag"] < 0).any():
             raise ValueError("Kolom 'k_laag' mag geen negatieve waarden bevatten.")
         if (steekproeven["k_laag"] > steekproeven["n_laag"]).any():
@@ -223,11 +220,11 @@ def evalueer_geldsteek_gestratificeerd(
                 "Kolom 'k_laag' mag de bijbehorende 'n_laag' niet overschrijden."
             )
 
-        # Controleer waarde_hoog: >= 0.
+        # Controleer dat waarde_hoog niet negatief is.
         if (steekproeven["waarde_hoog"] < 0).any():
             raise ValueError("Kolom 'waarde_hoog' mag geen negatieve waarden bevatten.")
 
-        # Controleer fout_hoog: >= 0 én niet groter dan de bijbehorende waarde_hoog.
+        # Controleer dat fout_hoog tussen 0 en waarde_hoog ligt.
         if (steekproeven["fout_hoog"] < 0).any():
             raise ValueError("Kolom 'fout_hoog' mag geen negatieve waarden bevatten.")
         if (steekproeven["fout_hoog"] > steekproeven["waarde_hoog"]).any():
@@ -235,7 +232,7 @@ def evalueer_geldsteek_gestratificeerd(
                 "Kolom 'fout_hoog' mag de bijbehorende 'waarde_hoog' niet overschrijden."
             )
 
-        # Controleer materialiteit (kolom): in het open interval (0, 1).
+        # Controleer dat materialiteit in het open interval (0, 1) ligt.
         if (steekproeven["materialiteit"] <= 0).any() or (
             steekproeven["materialiteit"] >= 1
         ).any():
@@ -243,7 +240,7 @@ def evalueer_geldsteek_gestratificeerd(
                 "Kolom 'materialiteit' moet waarden bevatten in het open interval (0, 1)."
             )
 
-        # Controleer ihr, ibr, car: uitsluitend 'H', 'M' of 'L'.
+        # Controleer dat ihr, ibr en car uitsluitend H, M of L bevatten.
         geldige_risicos = {"H", "M", "L"}
         for kolom in ["ihr", "ibr", "car"]:
             ongeldig = ~steekproeven[kolom].isin(geldige_risicos)
@@ -254,7 +251,7 @@ def evalueer_geldsteek_gestratificeerd(
                     "Toegestaan zijn uitsluitend 'H', 'M' en 'L'."
                 )
 
-        # Controleer cross-constraint: materialiteit * (waarde_laag + waarde_hoog) > fout_hoog.
+        # Controleer dat er na aftrek van fout_hoog positieve materialiteit overblijft.
         waarde_populatie_check = (
             steekproeven["waarde_laag"] + steekproeven["waarde_hoog"]
         )
@@ -265,16 +262,17 @@ def evalueer_geldsteek_gestratificeerd(
         ].tolist()
         if afgekeurde_strata_check:
             raise ValueError(
-                f"De reeds gevonden fout in het hoogstratum overschrijdt (of evenaart) de toegestane "
-                f"totale materialiteit. Er is geen foutmarge meer over voor het laagstratum. "
-                f"Fout bij: {', '.join(afgekeurde_strata_check)}."
+                "De reeds gevonden fout in het hoogstratum overschrijdt (of evenaart) "
+                "de toegestane totale materialiteit. Er is geen foutmarge meer over "
+                "voor het laagstratum. Fout bij: "
+                f"{', '.join(afgekeurde_strata_check)}."
             )
 
-        # Valideer het model.
+        # Valideer het kansmodel.
         if model not in ["binomiaal", "poisson"]:
             raise ValueError("Model moet 'binomiaal' of 'poisson' zijn.")
 
-        # Valideer de zekerheid.
+        # Valideer de statistische zekerheid.
         if isinstance(zekerheid, bool) or not isinstance(zekerheid, (int, float)):
             raise TypeError(
                 "zekerheid mag geen boolean zijn, maar moet een getal van 0 tot 1 zijn."
@@ -282,11 +280,11 @@ def evalueer_geldsteek_gestratificeerd(
         if not (0 <= zekerheid <= 1):
             raise ValueError("zekerheid moet op het segment [0, 1] liggen.")
 
-        # Valideer de methode.
+        # Valideer de convolutiemethode.
         if methode not in ["FFT paarsgewijs", "FFT samen", "direct", "Monte Carlo"]:
             raise ValueError(f"Ongeldige methode: {methode!r}")
 
-        # Bepaal dynamische verstekwaarde voor granulariteit.
+        # Bepaal de verstekwaarde voor granulariteit op basis van de methode.
         if granulariteit is None:
             granulariteit = int(1e7) if methode == "Monte Carlo" else int(1e5)
 
@@ -296,7 +294,7 @@ def evalueer_geldsteek_gestratificeerd(
         if granulariteit < 1:
             raise ValueError("granulariteit moet een geheel getal >= 1 zijn.")
 
-        # Voorkom deling door nul bij extreme gewichtsverschillen tussen strata (FFT-methoden).
+        # Controleer dat de granulariteit niet extreem laag is t.o.v. het kleinste stratum.
         if methode != "Monte Carlo":
             laag_strata = steekproeven[steekproeven["waarde_laag"] > 0]
             if not laag_strata.empty:
@@ -308,20 +306,21 @@ def evalueer_geldsteek_gestratificeerd(
                         (totaal_waarde_laag / min_waarde_laag) * 10
                     )
                     raise ValueError(
-                        f"De granulariteit ({granulariteit}) is te laag ten opzichte van het kleinste "
-                        f"stratum (waarde: {min_waarde_laag}). De berekening zou hierdoor crashen. "
-                        f"Verhoog de granulariteit naar minimaal {min_benodigde_gran}."
+                        f"De granulariteit ({granulariteit}) is te laag ten opzichte "
+                        f"van het kleinste stratum (waarde: {min_waarde_laag}). De "
+                        "berekening zou hierdoor crashen. Verhoog de granulariteit "
+                        f"naar minimaal {min_benodigde_gran}."
                     )
 
-        # Valideer start.
+        # Valideer de startwaarde voor de toevalsgenerator.
         if isinstance(start, bool) or not isinstance(start, (int, float)):
             raise TypeError("start moet een int of een float zijn (geen boolean).")
 
-        # Valideer vergelijk.
+        # Valideer de vergelijkingsvlag.
         if not isinstance(vergelijk, bool):
             raise TypeError("vergelijk moet een boolean zijn.")
 
-    # Bepaal totaal geldswaarde, inclusief het 100%-getoetste deel.
+    # Bepaal de totale geldswaarde, inclusief het 100%-getoetste deel.
     totaalgeld_laag = steekproeven["waarde_laag"].sum()
     totaalgeld_fout_hoog = steekproeven["fout_hoog"].sum()
     totaalgeld_goed_hoog = (
@@ -329,24 +328,22 @@ def evalueer_geldsteek_gestratificeerd(
     ).sum()
     totaalgeld_algeheel = totaalgeld_laag + totaalgeld_fout_hoog + totaalgeld_goed_hoog
 
-    # Creëer uitvoer DataFrame met regels per steekproef en vul afgeleide kolommen.
+    # Creëer het uitvoer-DataFrame en vul de afgeleide kolommen in.
     t_uit = steekproeven.copy()
     t_uit["goed_hoog"] = t_uit["waarde_hoog"] - t_uit["fout_hoog"]
     t_uit["waarde_populatie"] = t_uit["waarde_laag"] + t_uit["waarde_hoog"]
 
-    # Wiskundig zuiver: haal de bekende fout_hoog van het totale materialiteitsbudget af.
+    # Trek de bekende fout in het hoogstratum af van het totale materialiteitsbudget.
     t_uit["materialiteit_in_geld"] = (
         t_uit["materialiteit"] * t_uit["waarde_populatie"]
     ) - t_uit["fout_hoog"]
 
-    # Zet eerst de standaardwaarden voor alle rijen.
+    # Initialiseer de kolommen voor het laagstratum.
     t_uit["materialiteit_laag"] = None
     t_uit["extra_foutloze_posten"] = 0
 
-    # Maak een masker voor uitsluitend de rijen waar het laagstratum groter is dan 0.
+    # Bereken materialiteit_laag en extra_foutloze_posten alleen waar waarde_laag > 0.
     masker = t_uit["waarde_laag"] > 0
-
-    # Voer de berekeningen alléén uit voor de rijen in het masker.
     if masker.any():
         t_uit.loc[masker, "materialiteit_laag"] = (
             t_uit.loc[masker, "materialiteit_in_geld"]
@@ -354,17 +351,16 @@ def evalueer_geldsteek_gestratificeerd(
         )
 
         # Controleer dat materialiteit_laag strikt kleiner is dan 1.
-        # Dit is een gebruikersfout (te hoge materialiteit t.o.v. de waarde_laag/waarde_hoog-verhouding),
-        # dus ValueError en geen AssertionError.
         foute_strata = t_uit.loc[
             masker & (t_uit["materialiteit_laag"] >= 1), "naam"
         ].tolist()
         if foute_strata:
             raise ValueError(
-                f"Materialiteit voor het laagstratum mag niet >= 1 zijn. Fout bij: {', '.join(foute_strata)}."
+                "Materialiteit voor het laagstratum mag niet >= 1 zijn. "
+                f"Fout bij: {', '.join(foute_strata)}."
             )
 
-        # Apply de helperfunctie uitsluitend op de juiste rijen.
+        # Bereken het foutlozepostenequivalent voor elk laagstratum.
         t_uit.loc[masker, "extra_foutloze_posten"] = t_uit.loc[masker].apply(
             lambda row: foutloze_posten_equivalent(
                 row["ihr"],
@@ -375,7 +371,20 @@ def evalueer_geldsteek_gestratificeerd(
             axis=1,
         )
 
-    # Convolutie: FFT paarsgewijs, FFT samen, direct, of MonteCarlo.
+        # Controleer dat elk laagstratum bij het Poisson-model een positieve n_calc heeft.
+        if model == "poisson":
+            n_totaal_laag = (
+                t_uit.loc[masker, "n_laag"] + t_uit.loc[masker, "extra_foutloze_posten"]
+            )
+            nul_strata = t_uit.loc[masker].loc[n_totaal_laag <= 0, "naam"].tolist()
+            if nul_strata:
+                raise ValueError(
+                    "Bij het Poisson-model moet voor elk laagstratum het totale aantal "
+                    "waarnemingen (n_laag + extra_foutloze_posten) groter zijn dan 0. "
+                    f"Fout bij: {', '.join(nul_strata)}."
+                )
+
+    # Voer de gevraagde convolutiemethode uit.
     if methode == "FFT paarsgewijs":
         conv = convolutie_fft(
             t_uit,
@@ -418,7 +427,7 @@ def evalueer_geldsteek_gestratificeerd(
             totaalgeld_algeheel,
         )
 
-    # Ter vergelijking: los en als1.
+    # Bereken desgewenst de vergelijkingsmethoden los en als1.
     vergelijk_met = {}
     if vergelijk:
         verg = vergelijk_los_en_als1(
@@ -445,7 +454,7 @@ def evalueer_geldsteek_gestratificeerd(
             "max_fout_als1_geld": verg["max_fout_als1"] * totaalgeld_algeheel,
         }
 
-    # Resultaat opstellen en retourneren als dictionary.
+    # Stel het uitvoerwoordenboek samen en retourneer het resultaat.
     return {
         "kanskromme": conv["d"],
         "populatie_totaal": totaalgeld_algeheel,
@@ -475,6 +484,224 @@ def evalueer_geldsteek_gestratificeerd(
     }
 
 
+def _resultaat_integraal(totaalgeld_fout_hoog: float, totaalgeld_algeheel: float):
+    """Geef het exacte resultaat wanneer alle geldmassa integraal is gecontroleerd."""
+    frac = totaalgeld_fout_hoog / totaalgeld_algeheel
+    return {
+        "d": {"x": np.array([frac]), "y": np.array([1.0])},
+        "min_fout": frac,
+        "max_fout": frac,
+        "mediaan_fout": frac,
+        "modus_fout": frac,
+        "gemiddelde_fout": frac,
+    }
+
+
+def _bepaal_staartkans(zekerheid: float) -> float:
+    """Bepaal de afkapkans in de rechterstaart op basis van de gevraagde zekerheid."""
+    if 0.0 < zekerheid < 1.0:
+        return min(1e-9, max(1e-12, (1.0 - zekerheid) / 1000.0))
+    return 1e-9
+
+
+def _stratum_bovengrens_geld(
+    w_laag: float, n_calc: float, k_calc: float, model: str, p_tail: float
+) -> float:
+    """Bepaal de effectieve bovengrens van de fout in geld voor een laagstratum."""
+    if model == "binomiaal":
+        q_max = float(beta.ppf(1.0 - p_tail, k_calc + 1.0, n_calc - k_calc + 1.0))
+        return min(1.0, q_max) * w_laag
+    q_max = float(gamma.ppf(1.0 - p_tail, a=k_calc + 1.0, scale=1.0 / n_calc))
+    return q_max * w_laag
+
+
+def _discretiseer_strata_cdf(
+    laag_strata: pd.DataFrame,
+    model: str,
+    zekerheid: float,
+    granulariteit: int,
+):
+    """Discretiseer elk laagstratum via exacte CDF-verschillen op een adaptief rooster."""
+    p_tail = _bepaal_staartkans(zekerheid)
+
+    # Bepaal per stratum de effectieve bovengrens zodat het rooster de drager benut.
+    stratum_info = []
+    for i in range(len(laag_strata)):
+        w_laag = float(laag_strata["waarde_laag"].iloc[i])
+        n_calc = float(
+            laag_strata["n_laag"].iloc[i] + laag_strata["extra_foutloze_posten"].iloc[i]
+        )
+        k_calc = float(laag_strata["k_laag"].iloc[i])
+        x_max = _stratum_bovengrens_geld(w_laag, n_calc, k_calc, model, p_tail)
+        stratum_info.append((w_laag, n_calc, k_calc, x_max))
+
+    totaal_x_max = sum(info[3] for info in stratum_info)
+    dx = totaal_x_max / granulariteit
+
+    # Bereken per stratum de discrete celkansen uit de cumulatieve verdelingsfunctie.
+    p_strata = []
+    totale_offset = 0.0
+    for w_laag, n_calc, k_calc, x_max in stratum_info:
+        n_bins = int(math.ceil(x_max / dx))
+        if n_bins <= 1:
+            # Gebruik een moment-behoudende tweepuntsdiscretisatie binnen een enkele cel.
+            mu_frac = (
+                (k_calc + 1.0) / (n_calc + 2.0)
+                if model == "binomiaal"
+                else (k_calc + 1.0) / n_calc
+            )
+            frac = min(1.0, max(0.0, (mu_frac * w_laag) / dx))
+            p_strata.append(np.array([1.0 - frac, frac], dtype=float))
+        else:
+            edges = np.arange(n_bins + 1, dtype=float) * dx
+            if model == "binomiaal":
+                cdf_vals = beta.cdf(edges / w_laag, k_calc + 1.0, n_calc - k_calc + 1.0)
+            else:
+                cdf_vals = gamma.cdf(edges / w_laag, a=k_calc + 1.0, scale=1.0 / n_calc)
+            p = np.diff(cdf_vals)
+            p = np.nan_to_num(p, nan=0.0, posinf=0.0, neginf=0.0)
+            p = np.maximum(p, 0.0)
+            p_som = float(np.sum(p))
+            if p_som <= 0.0:
+                p = np.array([1.0], dtype=float)
+            else:
+                p = p / p_som
+            p_strata.append(p)
+            totale_offset += 0.5 * dx
+
+    return p_strata, dx, totale_offset
+
+
+def _interpoleer_kwantiel_cdf(
+    cum_p: np.ndarray, x_links: float, x_rechts: np.ndarray, target: float
+) -> float:
+    """Bereken een kwantiel via lineaire interpolatie over celranden met F(x_links) = 0."""
+    if target <= 0.0:
+        return float(x_links)
+    if target >= 1.0:
+        return float(x_rechts[-1])
+
+    idx_boven_array = np.where(cum_p >= target)[0]
+    if len(idx_boven_array) == 0:
+        return float(x_rechts[-1])
+
+    idx_boven = int(idx_boven_array[0])
+    p_boven = float(cum_p[idx_boven])
+    x_boven = float(x_rechts[idx_boven])
+
+    if idx_boven == 0:
+        p_onder = 0.0
+        x_onder = float(x_links)
+    else:
+        p_onder = float(cum_p[idx_boven - 1])
+        x_onder = float(x_rechts[idx_boven - 1])
+
+    if p_boven == p_onder:
+        return x_boven
+
+    pct = (target - p_onder) / (p_boven - p_onder)
+    return x_onder + pct * (x_boven - x_onder)
+
+
+def _evalueer_enkel_stratum_analytisch(
+    laag_strata: pd.DataFrame,
+    model: str,
+    zekerheid: float,
+    granulariteit: int,
+    totaalgeld_fout_hoog: float,
+    totaalgeld_algeheel: float,
+):
+    """Bereken kengetallen voor een enkel laagstratum analytisch en bouw de kanskromme op."""
+    w_laag = float(laag_strata["waarde_laag"].iloc[0])
+    n_calc = float(
+        laag_strata["n_laag"].iloc[0] + laag_strata["extra_foutloze_posten"].iloc[0]
+    )
+    k_calc = float(laag_strata["k_laag"].iloc[0])
+
+    # Bereken de exacte kwantielen, het gemiddelde en de modus voor het laagstratum.
+    if model == "binomiaal":
+        a = k_calc + 1.0
+        b = n_calc - k_calc + 1.0
+        min_laag = float(beta.ppf(1.0 - zekerheid, a, b))
+        max_laag = float(beta.ppf(zekerheid, a, b))
+        med_laag = float(beta.ppf(0.5, a, b))
+        gem_laag = a / (a + b)
+        mod_laag = (k_calc / n_calc) if n_calc > 0 else 0.0
+    else:
+        a = k_calc + 1.0
+        schaal = 1.0 / n_calc
+        min_laag = float(gamma.ppf(1.0 - zekerheid, a=a, scale=schaal))
+        max_laag = float(gamma.ppf(zekerheid, a=a, scale=schaal))
+        med_laag = float(gamma.ppf(0.5, a=a, scale=schaal))
+        gem_laag = a * schaal
+        mod_laag = k_calc / n_calc
+
+    # Schaal een foutfractie op het laagstratum naar de totale populatie.
+    def naar_totaal(frac_laag: float) -> float:
+        return (frac_laag * w_laag + totaalgeld_fout_hoog) / totaalgeld_algeheel
+
+    # Bouw de kanskromme op via exacte celkansen op het adaptieve rooster.
+    p_strata, dx, totale_offset = _discretiseer_strata_cdf(
+        laag_strata, model, zekerheid, granulariteit
+    )
+    p_totaal = p_strata[0]
+    x_mid_laag = np.arange(len(p_totaal), dtype=float) * dx + totale_offset
+    x_mid_fractie = (x_mid_laag + totaalgeld_fout_hoog) / totaalgeld_algeheel
+    dx_fractie = dx / totaalgeld_algeheel
+
+    return {
+        "d": {"x": x_mid_fractie, "y": p_totaal / dx_fractie},
+        "min_fout": naar_totaal(min_laag),
+        "max_fout": naar_totaal(max_laag),
+        "mediaan_fout": naar_totaal(med_laag),
+        "modus_fout": naar_totaal(mod_laag),
+        "gemiddelde_fout": naar_totaal(gem_laag),
+    }
+
+
+def _vat_convolutie_samen(
+    p_totaal: np.ndarray,
+    dx: float,
+    totale_offset: float,
+    zekerheid: float,
+    totaalgeld_fout_hoog: float,
+    totaalgeld_algeheel: float,
+):
+    """Leid de kanskromme en kengetallen af uit een geconvolueerde kansmassavector."""
+    # Bepaal de celmiddens voor de dichtheid en de celranden voor de cumulatieve verdeling.
+    x_mid_laag = np.arange(len(p_totaal), dtype=float) * dx + totale_offset
+    x_mid_fractie = (x_mid_laag + totaalgeld_fout_hoog) / totaalgeld_algeheel
+    x_rechts_fractie = (
+        x_mid_laag + 0.5 * dx + totaalgeld_fout_hoog
+    ) / totaalgeld_algeheel
+    x_links_fractie = (
+        max(0.0, totale_offset - 0.5 * dx) + totaalgeld_fout_hoog
+    ) / totaalgeld_algeheel
+
+    dx_fractie = dx / totaalgeld_algeheel
+    d = {"x": x_mid_fractie, "y": p_totaal / dx_fractie}
+    cum_p = np.cumsum(p_totaal)
+
+    min_fout = _interpoleer_kwantiel_cdf(
+        cum_p, x_links_fractie, x_rechts_fractie, 1.0 - zekerheid
+    )
+    max_fout = _interpoleer_kwantiel_cdf(
+        cum_p, x_links_fractie, x_rechts_fractie, zekerheid
+    )
+    mediaan_fout = _interpoleer_kwantiel_cdf(
+        cum_p, x_links_fractie, x_rechts_fractie, 0.5
+    )
+
+    return {
+        "d": d,
+        "min_fout": min_fout,
+        "max_fout": max_fout,
+        "mediaan_fout": mediaan_fout,
+        "modus_fout": float(x_mid_fractie[int(np.argmax(p_totaal))]),
+        "gemiddelde_fout": float(np.sum(x_mid_fractie * p_totaal)),
+    }
+
+
 def convolutie_montecarlo(
     t_uit,
     model,
@@ -486,17 +713,24 @@ def convolutie_montecarlo(
     totaalgeld_algeheel,
 ):
     """Convolutie via Monte Carlo simulatie."""
+    # Handel het randgeval af zonder laagstratum (alles integraal gecontroleerd).
+    if totaalgeld_laag < 0.01:
+        return _resultaat_integraal(totaalgeld_fout_hoog, totaalgeld_algeheel)
+
     # Zorg voor reproduceerbaarheid via de seed.
     if start != 0:
         np.random.seed(start)
 
-    # Simuleer foutfracties per stratum via kansverdelingen.
-    n_steekproeven = len(t_uit)
+    # Simuleer foutfracties uitsluitend voor de strata met positieve waarde_laag.
+    laag_strata = t_uit[t_uit["waarde_laag"] > 0]
+    n_steekproeven = len(laag_strata)
     krommen = np.zeros((int(granulariteit), n_steekproeven))
 
     for i in range(n_steekproeven):
-        n_calc = t_uit["n_laag"].iloc[i] + t_uit["extra_foutloze_posten"].iloc[i]
-        k_calc = t_uit["k_laag"].iloc[i]
+        n_calc = (
+            laag_strata["n_laag"].iloc[i] + laag_strata["extra_foutloze_posten"].iloc[i]
+        )
+        k_calc = laag_strata["k_laag"].iloc[i]
 
         if model == "binomiaal":
             krommen[:, i] = beta.rvs(
@@ -507,12 +741,12 @@ def convolutie_montecarlo(
                 a=k_calc + 1, scale=1.0 / n_calc, size=int(granulariteit)
             )
 
-    # Convolutie via matrixvermenigvuldiging (dot product) van fracties en geldwaarden.
+    # Combineer de gesimuleerde fracties en geldwaarden via een inproduct.
     convolutie = (
-        np.dot(krommen, t_uit["waarde_laag"].values) + totaalgeld_fout_hoog
+        np.dot(krommen, laag_strata["waarde_laag"].values) + totaalgeld_fout_hoog
     ) / totaalgeld_algeheel
 
-    # Kernel density estimation over de simulatie-uitkomst.
+    # Schat de kansdichtheid met een kernel density estimator.
     bovengrens = 1.0 if model == "binomiaal" else (np.max(convolutie) + 0.1)
     kde = gaussian_kde(convolutie)
     kde.set_bandwidth(bw_method=kde.factor * 1.5)
@@ -520,7 +754,7 @@ def convolutie_montecarlo(
     x_grid = np.linspace(0, bovengrens, 512)
     y_vals = kde.evaluate(x_grid)
 
-    # Normaliseer de kernel density.
+    # Normaliseer de geschatte kansdichtheid.
     dx = x_grid[1] - x_grid[0]
     oppervlakte = np.sum(y_vals) * dx
     y_vals = y_vals / oppervlakte
@@ -544,89 +778,54 @@ def convolutie_fft_gelijktijdig(
     totaalgeld_fout_hoog,
     totaalgeld_algeheel,
 ):
-    """
-    Convolutie via gelijktijdige Fast Fourier Transform.
+    """Convolutie via gelijktijdige Fast Fourier Transform.
+
     Transformeert alle strata tegelijk naar het frequentiedomein.
     """
-    # Randgeval: geen statistische controle, alles integraal.
+    # Handel het randgeval af zonder laagstratum (alles integraal gecontroleerd).
     if totaalgeld_laag < 0.01:
-        frac = totaalgeld_fout_hoog / totaalgeld_algeheel
-        return {
-            "d": {"x": np.array([frac]), "y": np.array([1.0])},
-            "min_fout": frac,
-            "max_fout": frac,
-            "mediaan_fout": frac,
-            "modus_fout": frac,
-            "gemiddelde_fout": frac,
-        }
+        return _resultaat_integraal(totaalgeld_fout_hoog, totaalgeld_algeheel)
 
-    # Bouw kansmassavectoren per stratum.
-    dx = totaalgeld_laag / granulariteit
-    p_strata = []
+    laag_strata = t_uit[t_uit["waarde_laag"] > 0]
 
-    for i in range(len(t_uit)):
-        w_laag = t_uit["waarde_laag"].iloc[i]
-        n_calc = t_uit["n_laag"].iloc[i] + t_uit["extra_foutloze_posten"].iloc[i]
-        k_calc = t_uit["k_laag"].iloc[i]
+    # Bereken een enkel laagstratum direct analytisch zonder discretisatiefout.
+    if len(laag_strata) == 1:
+        return _evalueer_enkel_stratum_analytisch(
+            laag_strata,
+            model,
+            zekerheid,
+            granulariteit,
+            totaalgeld_fout_hoog,
+            totaalgeld_algeheel,
+        )
 
-        if w_laag > 0:
-            max_frac = (
-                1.0
-                if model == "binomiaal"
-                else gamma.ppf(0.9999, a=k_calc + 1, scale=1.0 / n_calc)
-            )
-            x_grens = max(w_laag, max_frac * w_laag)
-            x_as = np.arange(0, x_grens + dx, dx)
+    # Discretiseer de laagstrata via exacte CDF-verschillen op het adaptieve rooster.
+    p_strata, dx, totale_offset = _discretiseer_strata_cdf(
+        laag_strata, model, zekerheid, granulariteit
+    )
 
-            if model == "binomiaal":
-                p = beta.pdf(x_as / w_laag, k_calc + 1, n_calc - k_calc + 1)
-            else:
-                p = gamma.pdf(x_as / w_laag, a=k_calc + 1, scale=1.0 / n_calc)
+    # Voer gelijktijdige convolutie uit via zero-padding en FFT.
+    totale_lengte = sum(len(p) for p in p_strata) - len(p_strata) + 1
+    pad_lengte = next_fast_len(totale_lengte)
 
-            p = np.nan_to_num(p, posinf=0.0, neginf=0.0)
-            p = p / np.sum(p)
-            p_strata.append(p)
+    fft_product = np.ones(pad_lengte, dtype=complex)
+    for p in p_strata:
+        p_padded = np.pad(p, (0, pad_lengte - len(p)))
+        fft_product *= fft(p_padded)
 
-    # Gelijktijdige convolutie via zero-padding en fft.
-    if len(p_strata) == 1:
-        p_totaal = p_strata[0]
-    else:
-        totale_lengte = sum(len(p) for p in p_strata) - len(p_strata) + 1
-        pad_lengte = next_fast_len(totale_lengte)
+    p_totaal = np.real(ifft(fft_product))[:totale_lengte]
+    p_totaal[(p_totaal < 0) & (np.abs(p_totaal) < 1e-12)] = 0.0
+    p_totaal = np.maximum(p_totaal, 0.0)
+    p_totaal = p_totaal / np.sum(p_totaal)
 
-        fft_product = np.ones(pad_lengte, dtype=complex)
-        for p in p_strata:
-            p_padded = np.pad(p, (0, pad_lengte - len(p)))
-            fft_product *= fft(p_padded)
-
-        p_totaal = np.real(ifft(fft_product))
-        p_totaal = p_totaal[:totale_lengte]
-
-        p_totaal[(p_totaal < 0) & (np.abs(p_totaal) < 1e-12)] = 0
-        p_totaal = p_totaal / np.sum(p_totaal)
-
-    # Bereken de totale assen en parameters.
-    x_totaal_laag = np.arange(len(p_totaal)) * dx
-    x_totaal_geld = x_totaal_laag + totaalgeld_fout_hoog
-    x_totaal_fractie = x_totaal_geld / totaalgeld_algeheel
-
-    dx_fractie = dx / totaalgeld_algeheel
-    d = {"x": x_totaal_fractie, "y": p_totaal / dx_fractie}
-
-    cum_p = np.cumsum(p_totaal)
-
-    min_fout = interpolate_quantile(cum_p, x_totaal_fractie, 1 - zekerheid)
-    max_fout = interpolate_quantile(cum_p, x_totaal_fractie, zekerheid)
-    mediaan_fout = interpolate_quantile(cum_p, x_totaal_fractie, 0.5)
-
-    return {
-        "d": d,
-        "min_fout": min_fout,
-        "max_fout": max_fout,
-        "mediaan_fout": mediaan_fout,
-        "modus_fout": x_totaal_fractie[np.argmax(p_totaal)],
-        "gemiddelde_fout": np.sum(x_totaal_fractie * p_totaal),
-    }
+    return _vat_convolutie_samen(
+        p_totaal,
+        dx,
+        totale_offset,
+        zekerheid,
+        totaalgeld_fout_hoog,
+        totaalgeld_algeheel,
+    )
 
 
 def convolutie_fft(
@@ -639,73 +838,44 @@ def convolutie_fft(
     totaalgeld_algeheel,
 ):
     """Convolutie via paarsgewijze Fast Fourier Transformatie."""
-    # Noot: de rekenstappen voor de assen zijn identiek aan de gelijktijdige methode.
+    # Handel het randgeval af zonder laagstratum (alles integraal gecontroleerd).
     if totaalgeld_laag < 0.01:
-        frac = totaalgeld_fout_hoog / totaalgeld_algeheel
-        return {
-            "d": {"x": np.array([frac]), "y": np.array([1.0])},
-            "min_fout": frac,
-            "max_fout": frac,
-            "mediaan_fout": frac,
-            "modus_fout": frac,
-            "gemiddelde_fout": frac,
-        }
+        return _resultaat_integraal(totaalgeld_fout_hoog, totaalgeld_algeheel)
 
-    dx = totaalgeld_laag / granulariteit
-    p_strata = []
+    laag_strata = t_uit[t_uit["waarde_laag"] > 0]
 
-    for i in range(len(t_uit)):
-        w_laag = t_uit["waarde_laag"].iloc[i]
-        n_calc = t_uit["n_laag"].iloc[i] + t_uit["extra_foutloze_posten"].iloc[i]
-        k_calc = t_uit["k_laag"].iloc[i]
+    # Bereken een enkel laagstratum direct analytisch zonder discretisatiefout.
+    if len(laag_strata) == 1:
+        return _evalueer_enkel_stratum_analytisch(
+            laag_strata,
+            model,
+            zekerheid,
+            granulariteit,
+            totaalgeld_fout_hoog,
+            totaalgeld_algeheel,
+        )
 
-        if w_laag > 0:
-            max_frac = (
-                1.0
-                if model == "binomiaal"
-                else gamma.ppf(0.9999, a=k_calc + 1, scale=1.0 / n_calc)
-            )
-            x_grens = max(w_laag, max_frac * w_laag)
-            x_as = np.arange(0, x_grens + dx, dx)
+    # Discretiseer de laagstrata via exacte CDF-verschillen op het adaptieve rooster.
+    p_strata, dx, totale_offset = _discretiseer_strata_cdf(
+        laag_strata, model, zekerheid, granulariteit
+    )
 
-            if model == "binomiaal":
-                p = beta.pdf(x_as / w_laag, k_calc + 1, n_calc - k_calc + 1)
-            else:
-                p = gamma.pdf(x_as / w_laag, a=k_calc + 1, scale=1.0 / n_calc)
+    # Voer paarsgewijze convolutie uit in een lus.
+    p_totaal = p_strata[0]
+    for p_next in p_strata[1:]:
+        p_totaal = fftconvolve(p_totaal, p_next, mode="full")
+        p_totaal[(p_totaal < 0) & (np.abs(p_totaal) < 1e-12)] = 0.0
+        p_totaal = np.maximum(p_totaal, 0.0)
+        p_totaal = p_totaal / np.sum(p_totaal)
 
-            p = np.nan_to_num(p, posinf=0.0, neginf=0.0)
-            p = p / np.sum(p)
-            p_strata.append(p)
-
-    # Paarsgewijze convolutie in een klassieke lus.
-    if len(p_strata) > 0:
-        p_totaal = p_strata[0]
-        for p_next in p_strata[1:]:
-            p_totaal = fftconvolve(p_totaal, p_next, mode="full")
-            p_totaal[(p_totaal < 0) & (np.abs(p_totaal) < 1e-12)] = 0
-            p_totaal = p_totaal / np.sum(p_totaal)
-
-    x_totaal_laag = np.arange(len(p_totaal)) * dx
-    x_totaal_geld = x_totaal_laag + totaalgeld_fout_hoog
-    x_totaal_fractie = x_totaal_geld / totaalgeld_algeheel
-
-    dx_fractie = dx / totaalgeld_algeheel
-    d = {"x": x_totaal_fractie, "y": p_totaal / dx_fractie}
-
-    cum_p = np.cumsum(p_totaal)
-
-    min_fout = interpolate_quantile(cum_p, x_totaal_fractie, 1 - zekerheid)
-    max_fout = interpolate_quantile(cum_p, x_totaal_fractie, zekerheid)
-    mediaan_fout = interpolate_quantile(cum_p, x_totaal_fractie, 0.5)
-
-    return {
-        "d": d,
-        "min_fout": min_fout,
-        "max_fout": max_fout,
-        "mediaan_fout": mediaan_fout,
-        "modus_fout": x_totaal_fractie[np.argmax(p_totaal)],
-        "gemiddelde_fout": np.sum(x_totaal_fractie * p_totaal),
-    }
+    return _vat_convolutie_samen(
+        p_totaal,
+        dx,
+        totale_offset,
+        zekerheid,
+        totaalgeld_fout_hoog,
+        totaalgeld_algeheel,
+    )
 
 
 def convolutie_direct(
@@ -717,96 +887,61 @@ def convolutie_direct(
     totaalgeld_fout_hoog,
     totaalgeld_algeheel,
 ):
+    """Convolutie via directe, naïeve berekening volgens de formele definitie.
+
+    Berekent P(Z = z) = Som(P(X = x) * P(Y = z - x)) zonder gebruik van FFT
+    of geoptimaliseerde convolutiefuncties zoals ``numpy.convolve``.
     """
-    Convolutie via directe, "naïeve" berekening, stap-voor-stap volgens
-    de formele wiskundige definitie: P(Z=z) = Som(P(X=x) * P(Y=z-x)).
-    Hierbij wordt geen gebruik gemaakt van FFT of geoptimaliseerde convolutiefuncties
-    zoals numpy.convolve.
-    """
-    # Randgeval: geen statistische controle, alles integraal.
+    # Handel het randgeval af zonder laagstratum (alles integraal gecontroleerd).
     if totaalgeld_laag < 0.01:
-        frac = totaalgeld_fout_hoog / totaalgeld_algeheel
-        return {
-            "d": {"x": np.array([frac]), "y": np.array([1.0])},
-            "min_fout": frac,
-            "max_fout": frac,
-            "mediaan_fout": frac,
-            "modus_fout": frac,
-            "gemiddelde_fout": frac,
-        }
+        return _resultaat_integraal(totaalgeld_fout_hoog, totaalgeld_algeheel)
 
-    # Bepaal stapgrootte.
-    dx = totaalgeld_laag / granulariteit
-    p_strata = []
+    laag_strata = t_uit[t_uit["waarde_laag"] > 0]
 
-    # Bepaal per stratum de discrete kansvector P(X)
-    for i in range(len(t_uit)):
-        w_laag = t_uit["waarde_laag"].iloc[i]
-        n_calc = t_uit["n_laag"].iloc[i] + t_uit["extra_foutloze_posten"].iloc[i]
-        k_calc = t_uit["k_laag"].iloc[i]
+    # Bereken een enkel laagstratum direct analytisch zonder discretisatiefout.
+    if len(laag_strata) == 1:
+        return _evalueer_enkel_stratum_analytisch(
+            laag_strata,
+            model,
+            zekerheid,
+            granulariteit,
+            totaalgeld_fout_hoog,
+            totaalgeld_algeheel,
+        )
 
-        if w_laag > 0:
-            max_frac = (
-                1.0
-                if model == "binomiaal"
-                else gamma.ppf(0.9999, a=k_calc + 1, scale=1.0 / n_calc)
-            )
-            x_grens = max(w_laag, max_frac * w_laag)
-            x_as = np.arange(0, x_grens + dx, dx)
+    # Discretiseer de laagstrata via exacte CDF-verschillen op het adaptieve rooster.
+    p_strata, dx, totale_offset = _discretiseer_strata_cdf(
+        laag_strata, model, zekerheid, granulariteit
+    )
 
-            if model == "binomiaal":
-                p = beta.pdf(x_as / w_laag, k_calc + 1, n_calc - k_calc + 1)
-            else:
-                p = gamma.pdf(x_as / w_laag, a=k_calc + 1, scale=1.0 / n_calc)
+    # Voer de directe convolutie stap voor stap uit met een dubbele lus.
+    p_totaal = p_strata[0]
+    for p_next in p_strata[1:]:
+        lengte_huidig = len(p_totaal)
+        lengte_volgend = len(p_next)
+        lengte_nieuw = lengte_huidig + lengte_volgend - 1
 
-            p = np.nan_to_num(p, posinf=0.0, neginf=0.0)
-            p = p / np.sum(p)
-            p_strata.append(p)
+        p_nieuw = np.zeros(lengte_nieuw)
 
-    # De naïeve directe convolutie.
-    if len(p_strata) > 0:
-        p_totaal = p_strata[0]
+        # Bereken P(Z = i + j) += P(X = i) * P(Y = j) en sla nullen over.
+        for i in range(lengte_huidig):
+            if p_totaal[i] > 0:
+                for j in range(lengte_volgend):
+                    p_nieuw[i + j] += p_totaal[i] * p_next[j]
 
-        # Voor elk volgend stratum Y, voeg dit samen met de huidige P_totaal(X)
-        for p_next in p_strata[1:]:
-            lengte_huidig = len(p_totaal)
-            lengte_volgend = len(p_next)
-            lengte_nieuw = lengte_huidig + lengte_volgend - 1
+        p_totaal = p_nieuw
+        p_totaal[(p_totaal < 0) & (np.abs(p_totaal) < 1e-12)] = 0.0
+        p_totaal = np.maximum(p_totaal, 0.0)
+        p_totaal = p_totaal / np.sum(p_totaal)
 
-            p_nieuw = np.zeros(lengte_nieuw)
-
-            # De brute force dubbele lus (O(N^2)) om P(Z=z) = P(X=x)*P(Y=z-x) te berekenen
-            for i in range(lengte_huidig):
-                if p_totaal[i] > 0:  # Kleine optimalisatie: sla kansen van nul over
-                    for j in range(lengte_volgend):
-                        p_nieuw[i + j] += p_totaal[i] * p_next[j]
-
-            p_totaal = p_nieuw
-            p_totaal[(p_totaal < 0) & (np.abs(p_totaal) < 1e-12)] = 0
-            p_totaal = p_totaal / np.sum(p_totaal)
-
-    # Assen en kwantielen bepalen.
-    x_totaal_laag = np.arange(len(p_totaal)) * dx
-    x_totaal_geld = x_totaal_laag + totaalgeld_fout_hoog
-    x_totaal_fractie = x_totaal_geld / totaalgeld_algeheel
-
-    dx_fractie = dx / totaalgeld_algeheel
-    d = {"x": x_totaal_fractie, "y": p_totaal / dx_fractie}
-
-    cum_p = np.cumsum(p_totaal)
-
-    min_fout = interpolate_quantile(cum_p, x_totaal_fractie, 1 - zekerheid)
-    max_fout = interpolate_quantile(cum_p, x_totaal_fractie, zekerheid)
-    mediaan_fout = interpolate_quantile(cum_p, x_totaal_fractie, 0.5)
-
-    return {
-        "d": d,
-        "min_fout": min_fout,
-        "max_fout": max_fout,
-        "mediaan_fout": mediaan_fout,
-        "modus_fout": x_totaal_fractie[np.argmax(p_totaal)],
-        "gemiddelde_fout": np.sum(x_totaal_fractie * p_totaal),
-    }
+    return _vat_convolutie_samen(
+        p_totaal,
+        dx,
+        totale_offset,
+        zekerheid,
+        totaalgeld_fout_hoog,
+        totaalgeld_algeheel,
+    )
 
 
 def vergelijk_los_en_als1(
@@ -816,16 +951,23 @@ def vergelijk_los_en_als1(
     t_uit_werk = t_uit.copy()
     n_steekproeven = len(t_uit_werk)
 
-    # Los: per stratum apart extrapoleren, dan gewogen optellen.
+    # Extrapoleer per stratum afzonderlijk en tel gewogen op.
     mw_fout_lijst, min_fout_lijst, max_fout_lijst = [], [], []
 
     for i in range(n_steekproeven):
+        w_laag = t_uit_werk["waarde_laag"].iloc[i]
         n_calc = (
             t_uit_werk["n_laag"].iloc[i] + t_uit_werk["extra_foutloze_posten"].iloc[i]
         )
         k_calc = t_uit_werk["k_laag"].iloc[i]
 
-        mw_fout_lijst.append(k_calc / n_calc if n_calc > 0 else 0)
+        if w_laag <= 0:
+            mw_fout_lijst.append(0.0)
+            min_fout_lijst.append(0.0)
+            max_fout_lijst.append(0.0)
+            continue
+
+        mw_fout_lijst.append(k_calc / n_calc if n_calc > 0 else 0.0)
 
         if model == "binomiaal":
             min_fout_lijst.append(
@@ -856,11 +998,27 @@ def vergelijk_los_en_als1(
         + totaalgeld_fout_hoog
     ) / totaalgeld_algeheel
 
-    # Als1: alle strata samenvoegen alsof het 1 steekproef is.
-    n_calc_als1 = t_uit_werk["n_laag"].sum() + t_uit_werk["extra_foutloze_posten"].sum()
-    k_calc_als1 = t_uit_werk["k_laag"].sum()
+    # Voeg alle laagstrata samen alsof het één steekproef betreft.
+    laag_mask = t_uit_werk["waarde_laag"] > 0
+    if totaalgeld_laag < 0.01 or not laag_mask.any():
+        frac = totaalgeld_fout_hoog / totaalgeld_algeheel
+        return {
+            "t_uit": t_uit_werk,
+            "mw_fout_los": mw_fout_los,
+            "min_fout_los": min_fout_los,
+            "max_fout_los": max_fout_los,
+            "mw_fout_als1": frac,
+            "min_fout_als1": frac,
+            "max_fout_als1": frac,
+        }
 
-    mw_fout_als1_laag = k_calc_als1 / n_calc_als1 if n_calc_als1 > 0 else 0
+    n_calc_als1 = (
+        t_uit_werk.loc[laag_mask, "n_laag"].sum()
+        + t_uit_werk.loc[laag_mask, "extra_foutloze_posten"].sum()
+    )
+    k_calc_als1 = t_uit_werk.loc[laag_mask, "k_laag"].sum()
+
+    mw_fout_als1_laag = k_calc_als1 / n_calc_als1 if n_calc_als1 > 0 else 0.0
     if model == "binomiaal":
         min_fout_als1_laag = beta.ppf(
             1 - zekerheid, k_calc_als1 + 1, n_calc_als1 - k_calc_als1 + 1

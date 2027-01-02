@@ -287,9 +287,12 @@ def test_lnv_2023_wim_slot():
     )
 
     # De originele R-test gebruikte Monte Carlo, wat kleine stochastische ruis opleverde.
-    # Omdat we hier de exacte FFT-methode gebruiken, testen we op de zuivere wiskundige uitkomst van 42,34 miljoen.
+    # Omdat we hier de FFT-methode gebruiken, testen we op de wiskundige uitkomst van 42,35 miljoen.
+    # Vastgepind op de uitkomst van een zeer fijn rooster (6,4 miljoen cellen: 42.345.710,69);
+    # bij 100.000 cellen is de roosterfout van de exacte celmassa's ca. 0,14 euro (3e-9 relatief).
+    # De eerdere vastgepinde waarde 42.343.061 was 0,006% te laag (roosterfout van de oude discretisatie).
     assert r["max_fout_convolutie"] == pytest.approx(0.139, abs=1e-3)
-    assert r["max_fout_convolutie_geld"] == pytest.approx(42343061, abs=50.0)
+    assert r["max_fout_convolutie_geld"] == pytest.approx(42345710.69, abs=5.0)
 
 
 def test_evaluatie_met_hoogstratum():
