@@ -146,8 +146,8 @@ def teken_vergelijking_stapp():
             fontweight="bold", color=_GROEN_RAND, va="center")
     ax.plot([2.9, 3.5], [3.6, 5.55], color="#333333", linewidth=1.6 * _F)
     _doos(
-        ax, 3.5, 4.85, 1.6, 1.4,
-        "omzetten invoer\n(auditstat app):\nbedragen van te\ntrekken posten\nnaar hoogstratum",
+        ax, 3.5, 4.75, 1.6, 1.6,
+        "omzetten invoer\nvoor auditstat\n(auditstat app):\nbedragen van te\ntrekken posten\nnaar hoogstratum",
         _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
     )
     _pijl(ax, (5.1, 5.55), (11.1, 5.55))
@@ -166,7 +166,7 @@ def teken_vergelijking_stapp():
     _pijl(ax, (2.9, 2.4), (3.5, 1.7))
     _doos(
         ax, 3.5, 0.6, 1.6, 2.3,
-        "genereren van\nStapp-invoer\n(auditstat app):\nmassa en\nfoutbedragen\n(codeert k_laag)\nper post",
+        "omzetten invoer\nvoor Stapp\n(auditstat app):\nk_laag als\nfoutbedragen in\nhet massabestand",
         _GRIJS, _GRIJS_RAND, fontsize=8.5 * _F,
     )
     _pijl(ax, (5.1, 1.75), (5.4, 1.75))
